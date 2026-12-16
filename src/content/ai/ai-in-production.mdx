@@ -1,0 +1,151 @@
+---
+n: 10
+title: AI in production
+short: Cost, speed, failures, and an interview design
+part: Making it good
+minutes: 28
+intro: Now put it all together. How do you run an AI feature for real users, without surprise bills and endless spinners? We finish with a system design question of the kind you may get.
+sources:
+  - ['Kwon et al.: serving models efficiently (vLLM)', 'https://arxiv.org/abs/2309.06180']
+  - ['Hugging Face: the KV cache', 'https://huggingface.co/docs/transformers/cache_explanation']
+  - ['Spring AI reference', 'https://docs.spring.io/spring-ai/reference/']
+  - ['OWASP Top 10 for LLM applications 2026', 'https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/']
+---
+
+<Walk label="A request through an AI gateway" h={260}
+  nodes={{ u: [50, 60, 'User', 'phone', 'you'], g: [180, 60, 'AI service', 'shield', 'dns'], c: [180, 180, 'Cache', 'db', 'lock'], s: [308, 60, 'Small model', 'brain', 'srv'], l: [308, 180, 'Large model', 'brain', 'srv'] }}
+  wires={['u-g', 'g-c', 'g-s', 'g-l']}
+  steps={[
+    { title: 'A request comes in', text: 'All calls to models go through one service of yours. It checks the user and their limit.', on: ['u', 'g'], wires: ['u-g'], tone: 'you', say: [[70, 130, 'within limit', 'you']] },
+    { title: 'Asked before?', text: 'For general questions, the same answer may already be stored. That’s free and immediate.', on: ['g', 'c'], wires: ['g-c'], tone: 'lock', say: [[90, 180, 'not stored', 'mid']] },
+    { title: 'Easy? The small model', text: 'Most requests are simple. A small model is quicker and much cheaper.', on: ['g', 's'], wires: ['g-s'], tone: 'srv', say: [[244, 18, 'simple question', 'srv']] },
+    { title: 'Hard? The large one', text: 'Only what needs it goes to the expensive model.', on: ['g', 'l'], wires: ['g-l'], tone: 'srv', say: [[244, 18, 'complex question', 'dns']] },
+    { title: 'Show the answer as it’s written', text: 'The first words appear quickly. Tokens, cost and time are recorded.', on: ['u', 'g'], wires: ['u-g'], tone: 'srv', say: [[80, 130, 'word by word', 'srv']] },
+  ]} />
+
+## What does it cost?
+
+You pay for input tokens and output tokens, at different prices. Work it out before you build.
+
+<Term lines={[
+  'Example price per million tokens:',
+  '$1 in, $5 out',
+  '',
+  ['you', 'One request:  3,000 in, 400 out'],
+  ['you', 'In:   3,000 × $1 / 1,000,000 = $0.003'],
+  ['you', 'Out:    400 × $5 / 1,000,000 = $0.002'],
+  ['dns', 'Together:                      $0.005'],
+  '',
+  ['srv', '100,000 requests a day = $500 a day'],
+]} cap="The prices are invented, to show the sum. Look up today’s price of your model." />
+
+See what stands out: here the **input** costs more than the output, because the RAG passages are long. So sending fewer passages saves more than shorter answers would.
+
+<Hops items={[
+  ['Send less', 'Fewer and shorter passages, a trimmed chat history.', 'you'],
+  ['Use a smaller model where you can', 'Your evals tell you where that works.', 'srv'],
+  ['Prompt caching', 'Put what never changes at the start: instructions, tools, examples. Many providers charge much less for a repeated beginning.', 'lock'],
+  ['Store answers', 'For questions without personal data that come up again and again.', 'lock'],
+  ['Batch', 'For work that can wait, such as overnight. Often cheaper.', 'dns'],
+  ['Limit the output', 'Ask for short answers, and set a maximum.', 'dns'],
+]} />
+
+## How fast is it?
+
+Two numbers matter: the time to the **first token** (TTFT) and how fast the rest follows.
+
+<Bars unit="seconds" rows={[
+  ['Waiting for the whole answer', [['0.8', 0.8, 'mid'], ['writing, 5 s', 5, 'srv']]],
+  ['With streaming, first words after', [['0.8', 0.8, 'srv']]],
+]} cap="Example: 400 tokens at 80 tokens per second take 5 seconds. Streaming doesn’t make it faster, but people start reading after 0.8 seconds." />
+
+- **Stream** the answer. Server-sent events are the usual way (Networks course, lesson 8).
+- A shorter prompt gives a quicker first token. A shorter answer ends sooner.
+- Run independent calls at the same time.
+- A long job belongs in the background, with a notification at the end. Nobody stares at a spinner for two minutes.
+
+If you host models yourself, the server handles many requests together on one GPU and lets new ones join as others finish. This is called **continuous batching**. The limit is often memory for the KV caches (lesson 3).
+
+## It will fail
+
+A model behind an API is a remote service, only slower and less predictable than most.
+
+| What happens | What you do |
+|---|---|
+| 429: too many requests | Wait and retry, longer each time, with some randomness |
+| Timeout or 5xx | Retry once or twice, then switch to another model |
+| The answer isn’t valid | Send the error back once, then plan B |
+| The answer was cut off | Check the stop reason, raise the limit |
+| The provider is down | A second provider, or the feature says so honestly |
+| A model is retired | Pin the version, and run your evals before changing |
+
+Plan B may be quite simple: show the normal search results, or pass the case to a person. The rest of your product must work without the AI.
+
+## What to record
+
+<Grid items={[
+  ['Technical', 'dns', ['Tokens in and out, cost', 'Time to first token, total time', 'Errors, retries, cache hits']],
+  ['Quality', 'srv', ['Thumbs up and down', 'How often people edit or retry', 'Score on a sample of real requests']],
+  ['For each request', 'you', ['Version of the prompt and the model', 'Which passages and tools were used', 'Take out personal data first, and delete after a fixed time']],
+]} />
+
+Roll out a new prompt or model like any other release: evals first, then 5% of users, then everyone.
+
+## In Java and Spring
+
+Your language isn’t a problem. Calling a model is an HTTP request. **Spring AI** gives you a common interface for different providers, structured output as Java objects, tool calling and vector stores.
+
+```java
+record Ticket(String category,
+              String summary) {}
+
+Ticket t = chatClient.prompt()
+    .system("Sort the support ticket.")
+    .user(text)
+    .call()
+    .entity(Ticket.class);
+```
+
+Calls take seconds and mostly wait, which makes them a good case for virtual threads (Operating systems course, lesson 3).
+
+## A design question: a support bot
+
+> “Design an assistant that answers customers’ questions for an online shop.”
+
+<Hops items={[
+  ['1. Ask first', 'How many users? Which languages? May it act (refunds), or only answer? What does a wrong answer cost?', 'you'],
+  ['2. Measure of success', 'For example: 40% of questions solved without a person, and fewer than 1% wrong answers about refunds.', 'you'],
+  ['3. The simple path', 'App → AI service → search in help pages → model → streamed answer with sources.', 'srv'],
+  ['4. Personal questions', 'A tool, getOrder, that only returns orders of the logged-in customer. Your code checks that.', 'lock'],
+  ['5. Actions', 'Refunds up to a limit set in code. Above that, a person approves.', 'lock'],
+  ['6. Way out', '“Talk to a person” is always there, with the conversation passed on.', 'dns'],
+  ['7. Quality', '200 real questions as a test set. Weekly review of bad ratings.', 'dns'],
+  ['8. Scale and cost', 'Small model first, caching, limits per user, a second provider.', 'dns'],
+  ['9. Risks', 'Prompt injection in product reviews, leaking other customers’ data, promises the shop can’t keep.', 'bad'],
+]} />
+
+What interviewers listen for: that you start simple, keep security in code and not in the prompt, can say how you’d **measure** quality, and know when a person takes over.
+
+<Note>
+**The best AI feature is sometimes no AI.** A clear form, a good filter or an SQL query is cheaper, faster and more predictable. Use a model where language is messy and rules don’t reach.
+</Note>
+
+## See it yourself
+
+Build something small, end to end: a page where you paste a job advert and get skills, level and questions to prepare, as JSON. Stream the result, record tokens and cost, and write ten test cases. That’s a better thing to talk about in an interview than any course.
+
+## Say it in an interview
+
+<Say>
+“I treat a model as a slow, expensive and sometimes wrong remote service. All calls go through one service of ours that handles limits, retries with backoff, fallbacks, caching and logging. I stream responses, because the time to the first token is what users feel.
+
+To control cost, I send fewer tokens, use a small model for easy requests, and put the fixed part of the prompt first so it can be cached. I pin model versions, run evals before any change, and roll out gradually. And there’s always a fallback and a way to reach a person.”
+</Say>
+
+## Check yourself
+
+<Q q="3,000 input tokens at $1 and 400 output tokens at $5 per million. What does one request cost?">$0.003 + $0.002 = $0.005. So 1,000 requests cost $5.</Q>
+<Q q="Does streaming make the answer faster?">The whole answer takes just as long. But people see the first words much sooner, so it feels faster.</Q>
+<Q q="Why should the fixed instructions come at the start of the prompt?">Prompt caching works on an unchanged beginning. Anything that changes early on makes the cache useless from there.</Q>
+<Q q="The provider answers with 429. What do you do?">Slow down: retry with growing pauses and some randomness, and respect Retry-After if it’s sent. If it happens often, use a queue, raise the limit or spread the load.</Q>
+<Q q="How do you make sure a support bot never shows someone else’s order?">The tool takes the customer’s identity from the login session, not from the model, and the query filters by it. The prompt plays no part in this.</Q>

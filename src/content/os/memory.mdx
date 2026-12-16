@@ -1,0 +1,173 @@
+---
+n: 7
+title: Memory
+short: Virtual memory, pages, stack and heap
+part: Memory and files
+minutes: 32
+intro: Every program believes it has the memory all to itself. That’s an illusion, created by the CPU and the kernel together, and it’s one of the cleverest ideas in computing.
+sources:
+  - ['Linux kernel: memory concepts', 'https://docs.kernel.org/admin-guide/mm/concepts.html']
+  - ['Linux kernel: page tables', 'https://docs.kernel.org/mm/page_tables.html']
+  - ['Linux kernel: swappiness and overcommit', 'https://docs.kernel.org/admin-guide/sysctl/vm.html']
+  - ['Linux manual: mmap', 'https://man7.org/linux/man-pages/man2/mmap.2.html']
+  - ['Linux manual: free', 'https://man7.org/linux/man-pages/man1/free.1.html']
+---
+
+<Walk label="Two programs using the same address" h={260}
+  nodes={{ a: [56, 60, 'Program A', 'app', 'you'], b: [56, 180, 'Program B', 'app', 'dns'], t: [180, 120, 'Translation', 'book', 'mid'], r: [304, 120, 'Memory', 'ram', 'srv'] }}
+  wires={['a-t', 'b-t', 't-r']}
+  steps={[
+    { title: 'Both use address 4096', text: 'Two programs, the same number. If these were real places in memory, they’d overwrite each other.', on: ['a', 'b'], say: [[170, 40, '4096', 'you'], [170, 214, '4096', 'dns']] },
+    { title: 'A’s address gets translated', text: 'The CPU looks in a table that belongs to program A. It says: page 1 lives in slot 7.', on: ['a', 't', 'r'], wires: ['a-t', 't-r'], tone: 'you', say: [[170, 40, '4096', 'you'], [300, 66, 'slot 7', 'you']] },
+    { title: 'B’s address, another table', text: 'Program B has its own table. For B, the same address means slot 2.', on: ['b', 't', 'r'], wires: ['b-t', 't-r'], tone: 'dns', say: [[170, 214, '4096', 'dns'], [300, 66, 'slot 2', 'dns']] },
+    { title: 'They can’t reach each other', text: 'There’s no number B could use to get at slot 7, because it isn’t in B’s table.', on: ['a', 'b', 'r'], say: [[280, 66, '7 is A’s, 2 is B’s', 'srv']] },
+  ]} />
+
+The addresses a program uses are **virtual**. The places in the memory chips are **physical**. A part of the CPU called the **MMU** (memory management unit) translates between them on every single access.
+
+What we gain:
+
+<Grid items={[
+  ['Isolation', 'lock', ['A program can’t even name another’s memory']],
+  ['Simplicity', 'you', ['Each one sees one clean range', 'The real memory can be scattered anywhere']],
+  ['Flexibility', 'srv', ['Load things only when they’re used', 'Share one copy of a library', 'Move quiet pages to disk']],
+]} />
+
+## Pages
+
+Translating every byte separately would need a gigantic table. So memory is handled in blocks called **pages**, commonly 4 KB (4,096 bytes). The matching slots in physical memory are **frames**.
+
+An address splits into two parts: which page, and how far into it. Take address 8,200: 8,200 ÷ 4,096 is 2, with 8 left over.
+
+| Step | Value |
+|---|---|
+| Virtual address | 8,200 |
+| Page number | 2 |
+| Offset inside it | 8 |
+| The table says | page 2 is in frame 5 |
+| Physical address | 5 × 4,096 + 8 = 20,488 |
+
+The offset never changes. Only the page number gets swapped for a frame number.
+
+That mapping lives in the **page table**, one per process. It’s a tree of smaller tables, four or five levels deep on 64-bit PCs and servers, so the huge empty parts of the address range take no space.
+
+### The TLB
+
+A tree with four levels would mean four extra memory reads for every access. Far too slow. So the CPU remembers recent translations in a small, very fast cache, the **TLB** (translation lookaside buffer).
+
+<Hops items={[
+  ['Look in the TLB', 'Nearly always a hit. Done almost at once.', 'srv'],
+  ['Miss? Walk the page table', 'A few memory reads. Remember the answer in the TLB.', 'dns'],
+  ['Not in the page table either? Page fault', 'The CPU asks the kernel for help.', 'bad'],
+]} />
+
+Programs that use a lot of memory, such as databases and large JVMs, can use **huge pages** (2 MB on x86). Each entry then covers much more, so there are fewer misses.
+
+## Page faults
+
+A **page fault** sounds like an error, but mostly it’s routine.
+
+<Grid items={[
+  ['Minor', 'srv', ['No disk needed', 'First use of new memory, or the page is already loaded for someone else', 'Quick']],
+  ['Major', 'dns', ['The page must be read from disk', 'Far slower']],
+  ['Invalid', 'bad', ['The address isn’t yours', 'The program is killed: segmentation fault']],
+]} />
+
+This is how loading **on demand** works. Start a 200 MB program and only the pages it touches get read. And when you ask for 1 GB, Linux says yes at once, but hands out real memory only as you write to it.
+
+## When memory runs low
+
+The kernel needs to free some frames. It goes for pages that haven’t been used lately.
+
+- A page that came from a file and wasn’t changed can simply be dropped. It can be read again.
+- A changed page from a file must be written back first.
+- Memory your program made itself (the heap) has no file. It can only go to **swap**, an area on the disk kept for this.
+
+Which page to throw out? The classic methods, and a question you may get in an interview:
+
+| Method | Throw out | Note |
+|---|---|---|
+| FIFO | The one loaded first | Simple. Could be one you use all the time |
+| LRU | The one unused for longest | Good, but tracking every access costs too much |
+| Clock | Goes round, skips pages used since last time | A cheap approximation of LRU |
+| Optimal | The one needed furthest in the future | Impossible, but good for comparing |
+
+With FIFO, more memory can sometimes cause **more** faults. That oddity is called Belady’s anomaly.
+
+If the programs together need more pages than fit, the machine keeps swapping out what it’s about to need. Everything crawls, the disk is busy, and the CPU has nothing to do. That’s **thrashing**.
+
+And when there’s really nothing left to free, Linux calls the **OOM killer** (out of memory). It picks a process, usually a big one, and kills it. In a container with a memory limit, the same can happen when that limit is reached, even if the machine has plenty.
+
+## Stack and heap
+
+<Grid items={[
+  ['Stack', 'you', ['One per thread', 'One block per function call, with its local variables', 'Freed automatically when the function returns', 'Small. On Linux the main thread gets 8 MB by default', 'Too deep: stack overflow']],
+  ['Heap', 'srv', ['One, shared by all threads', 'For things that live longer than one call', 'Freed by you, or by a garbage collector', 'Can grow large', 'Full: out of memory']],
+]} />
+
+<Walk label="Stack and heap during a method call" h={200}
+  nodes={{ st: [80, 120, 'Stack', 'server', 'you'], hp: [280, 120, 'Heap', 'box', 'srv'] }}
+  wires={['st-hp']}
+  steps={[
+    { title: 'main calls greet("Asha")', text: 'A new block, called a frame, is put on the stack. It holds greet’s local variables.', on: ['st'], say: [[80, 68, 'main', 'you'], [80, 36, 'greet', 'you']] },
+    { title: 'greet creates an object', text: 'new User("Asha") goes on the heap. The variable u, on the stack, only holds its address.', on: ['st', 'hp'], wires: ['st-hp'], tone: 'you', say: [[80, 68, 'main', 'you'], [80, 36, 'greet: u', 'you'], [280, 68, 'User “Asha”', 'srv']] },
+    { title: 'greet returns', text: 'Its frame vanishes at once, and u with it. The object is still on the heap.', on: ['hp'], say: [[80, 68, 'main', 'you'], [280, 68, 'User “Asha”', 'srv']] },
+    { title: 'The collector cleans up', text: 'Nobody points to the object any more. In Java, the garbage collector frees it at some later time. In C, you’d have to call free.', on: ['hp'], say: [[80, 68, 'main', 'you'], [280, 68, 'freed', 'mid']] },
+  ]} />
+
+**A memory leak in Java** means objects you no longer need but still point to, such as a static map that only grows. The collector can’t know you’re done with them.
+
+## Fragmentation
+
+Free memory can be there and still be useless.
+
+- **External:** free space is split into bits, each too small. Pages mostly solve this, because a program’s pages needn’t be next to each other.
+- **Internal:** you get more than you asked for. Need 5 KB, get two 4 KB pages, and 3 KB are wasted.
+
+## Reading the numbers
+
+<Term lines={[
+  '$ free -h',
+  '      total  used  free  cache  available',
+  ['srv', 'Mem:   16Gi   6Gi 500Mi  9.5Gi  9.4Gi'],
+  ['dns', 'Swap:   2Gi    0B   2Gi'],
+]} cap="Example, slightly shortened. “free” looks scary at 500 MB, but 9.4 GB is available. Linux uses spare memory to cache files, and gives it back when programs need it." />
+
+<Note>
+**Look at “available”, not “free”.** It’s the kernel’s estimate of how much programs could still get without swapping.
+</Note>
+
+For one process there are two sizes. **VSZ** is all the virtual memory it has mapped, often huge and mostly harmless. **RSS** is what’s really in memory now, including shared parts.
+
+## See it yourself
+
+```
+# page size, usually 4096
+getconf PAGESIZE
+
+# biggest processes first (Linux)
+ps aux --sort=-rss | head
+
+# swapping now? see columns si, so
+vmstat 1
+
+# did the OOM killer strike?
+sudo dmesg | grep -i "out of memory"
+```
+
+## Say it in an interview
+
+<Say>
+“Each process has its own virtual address space. The MMU translates virtual pages to physical frames using the page table, and the TLB caches recent translations. That gives isolation and lets the kernel load pages on demand.
+
+If a page isn’t mapped, there’s a page fault. It may just need setting up, or reading from disk, or it’s an invalid access and the process gets a segfault. Under memory pressure the kernel drops or swaps pages with an approximation of LRU. Too much of that is thrashing. If nothing can be freed, the OOM killer ends a process.”
+</Say>
+
+## Check yourself
+
+<Q q="Two processes both print the address 0x5000 for a variable. Are they sharing memory?">Not by that fact. These are virtual addresses, and each process has its own table, so they normally lead to different physical places.</Q>
+<Q q="What does the TLB do?">It caches recent translations from virtual page to physical frame, so the CPU needn’t walk the page table each time.</Q>
+<Q q="Is a page fault an error?">Usually not. It’s how memory gets loaded on demand. Only access to an address you don’t own is an error.</Q>
+<Q q="With 4 KB pages, what are the page number and offset of address 8,200?">Page 2, offset 8, since 2 × 4,096 = 8,192.</Q>
+<Q q="free shows only 300 MB free on a 16 GB server. Is that a problem?">Not by itself. Check “available” and whether it’s swapping. Linux fills spare memory with cached files on purpose.</Q>
+<Q q="Why are local variables thread-safe, but objects not?">Each thread has its own stack. Objects live on the heap, which all threads share.</Q>

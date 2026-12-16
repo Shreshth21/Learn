@@ -1,0 +1,158 @@
+---
+n: 5
+title: Race conditions and locks
+short: When two threads touch the same thing
+part: Working together
+minutes: 28
+intro: Two threads each add one to a counter. You expect 2 and sometimes get 1. This lesson shows why, and the tools that fix it.
+sources:
+  - ['Linux manual: futex', 'https://man7.org/linux/man-pages/man7/futex.7.html']
+  - ['Linux manual: semaphores', 'https://man7.org/linux/man-pages/man7/sem_overview.7.html']
+  - ['Java language specification: threads and locks', 'https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html']
+  - ['Java API: AtomicInteger', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/atomic/AtomicInteger.html']
+---
+
+<Walk label="Two threads losing an update" h={252}
+  nodes={{ a: [56, 116, 'Thread A', 'thread', 'you'], mem: [180, 116, 'count', 'ram', 'srv'], b: [304, 116, 'Thread B', 'thread', 'dns'] }}
+  wires={['a-mem', 'mem-b']}
+  steps={[
+    { title: 'The counter is 5', text: 'Both threads want to add one. The right answer at the end is 7.', on: ['mem'], say: [[180, 64, '5', 'srv']] },
+    { title: 'A reads 5', text: 'Adding one takes three steps: read it, add, write it back. A has only done the first.', on: ['a', 'mem'], wires: ['a-mem'], tone: 'you', say: [[180, 64, '5', 'srv'], [56, 64, 'I have 5', 'you']] },
+    { title: 'B reads 5 too', text: 'A hasn’t written anything yet, so B sees the same old number.', on: ['b', 'mem'], wires: ['mem-b'], tone: 'dns', say: [[180, 64, '5', 'srv'], [56, 64, 'I have 5', 'you'], [304, 64, 'I have 5', 'dns']] },
+    { title: 'A writes 6', text: '5 + 1 = 6. Fine so far.', on: ['a', 'mem'], wires: ['a-mem'], tone: 'you', say: [[180, 64, '6', 'srv'], [56, 64, '5 + 1 = 6', 'you']] },
+    { title: 'B writes 6 as well', text: 'B also worked out 5 + 1. One update has vanished, and nobody got an error.', on: ['b', 'mem'], wires: ['mem-b'], tone: 'bad', say: [[180, 64, '6', 'bad'], [304, 64, '5 + 1 = 6', 'dns']] },
+  ]} />
+
+This is a **race condition**: the result depends on who happens to be faster. It may work a million times in testing and fail in production.
+
+The stretch of code that must not be run by two threads at once is the **critical section**. Here it’s “read, add, write”.
+
+## Fix 1: a lock
+
+A **mutex** (short for mutual exclusion) is like the key to a single toilet. Take the key, go in, put it back. Everyone else waits.
+
+<Seq actors={[['Thread A', 'you'], ['Lock', 'lock'], ['Thread B', 'dns']]} msgs={[
+  [0, 1, 'lock', 'It’s free, go in', 'you'],
+  [2, 1, 'lock', 'Taken. B sleeps', 'dns'],
+  { bar: 'A: read 5, write 6', tone: 'you' },
+  [0, 1, 'unlock', '', 'you'],
+  [1, 2, 'wake up', 'Your turn', 'lock'],
+  { bar: 'B: read 6, write 7', tone: 'dns' },
+  [2, 1, 'unlock', '', 'dns'],
+]} cap="Now the answer is always 7." />
+
+```java
+private final ReentrantLock lock = new ReentrantLock();
+
+void add() {
+  lock.lock();
+  try { count++; }
+  finally { lock.unlock(); }   // even if something throws
+}
+```
+
+`synchronized` does the same with less to write, and unlocks by itself.
+
+**Is a lock slow?** Not when nobody is competing. On Linux, locks are usually built on a **futex**: taking a free lock is one atomic instruction, without asking the kernel. Only when someone must wait does the kernel put a thread to sleep. What’s slow is **contention**: many threads queueing for the same lock.
+
+So hold locks briefly, and never while calling a database or another service.
+
+## Fix 2: atomic operations
+
+CPUs have special instructions that read, change and write in one unbreakable step. The important one is **compare-and-swap** (CAS): “if it’s still 5, make it 6. Otherwise tell me.”
+
+<Hops items={[
+  ['Read the value', 'It’s 5.', 'you'],
+  ['Work out the new one', '6.', 'you'],
+  ['Compare and swap', '“If it’s still 5, make it 6.”', 'lock'],
+  ['It failed?', 'Someone was faster. Start again with the new value.', 'bad'],
+]} cap="No waiting and no sleeping, just trying again. This is the core of lock-free code." />
+
+In Java, `AtomicInteger.incrementAndGet()` does this for you. It’s great for a counter. It doesn’t help when two values must change together. Then you need a lock.
+
+## Fix 3: don’t share
+
+Often the best fix. Data that never changes (**immutable**) can be shared freely. Data that only one thread can see can’t be raced for.
+
+## More tools
+
+<Grid items={[
+  ['Semaphore', 'dns', ['A counter of permits', 'Up to N threads at once', 'Like a car park with 10 spaces', 'For limiting: 10 calls to a slow service']],
+  ['Read-write lock', 'srv', ['Many readers together, or one writer alone', 'Good when reads are frequent and not tiny']],
+  ['Condition variable', 'you', ['“Sleep until something is true”', 'For example: the queue isn’t empty any more']],
+  ['Spinlock', 'bad', ['Keeps asking “free yet?” without sleeping', 'Only for extremely short waits, mostly in kernels']],
+]} />
+
+Mutex or semaphore with one permit? A mutex has an **owner**: the thread that locked it must unlock it. A semaphore has none, so any thread may give back a permit. That also makes it useful for signalling between threads.
+
+## The classic: producer and consumer
+
+One thread makes work, another does it, and a queue with limited space sits between them.
+
+<Walk label="Producer and consumer with a queue of two" h={222}
+  nodes={{ p: [52, 100, 'Producer', 'tool', 'you'], q: [180, 100, 'Queue of 2', 'box', 'srv'], c: [308, 100, 'Consumer', 'cpu', 'dns'] }}
+  wires={['p-q', 'q-c']}
+  steps={[
+    { title: 'The producer adds work', text: 'It puts two jobs in. Now the queue is full.', on: ['p', 'q'], wires: ['p-q'], tone: 'you', say: [[180, 48, '2 of 2', 'srv']] },
+    { title: 'Full: the producer sleeps', text: 'It has a third job but no room. It waits, instead of filling up the memory.', on: ['q'], say: [[180, 48, '2 of 2', 'bad'], [52, 48, 'waiting', 'mid']] },
+    { title: 'The consumer takes one', text: 'There’s space again, so it wakes the producer.', on: ['q', 'c'], wires: ['q-c'], tone: 'dns', say: [[180, 48, '1 of 2', 'srv'], [100, 180, 'there’s room, wake up', 'dns']] },
+    { title: 'Empty: the consumer sleeps', text: 'If it’s too fast and the queue runs dry, it waits for the producer in the same way.', on: ['q'], say: [[180, 48, '0 of 2', 'mid'], [308, 48, 'waiting', 'mid']] },
+  ]} cap="Slowing the producer down when the consumer can’t keep up is called back-pressure." />
+
+```java
+synchronized void put(Job j) throws InterruptedException {
+  while (queue.size() == 2) wait();   // while, not if
+  queue.add(j);
+  notifyAll();
+}
+```
+
+**Why `while` and not `if`?** When you wake, another thread may already have taken the space. And threads may also wake for no reason at all (a **spurious wakeup**). So always check again. In real code, use `ArrayBlockingQueue`, which does all this for you.
+
+## Seeing each other’s changes
+
+There’s a second, sneakier problem. One thread changes a variable, and another may not see it for a long time, or ever. The compiler and the CPU may reorder work or keep values close by, as long as a **single** thread can’t tell the difference.
+
+```java
+boolean stop = false;
+// the other thread may never notice a change
+
+volatile boolean stop = false;
+// fixed: changes become visible
+```
+
+`volatile` makes changes visible. It does **not** make `count++` safe, because that’s still three steps. Locks give you both: only one at a time, and what you wrote is visible to the next one in.
+
+## See it yourself
+
+```java
+public class Race {
+  static volatile int count = 0;
+
+  public static void main(String[] args) throws Exception {
+    Runnable r = () -> { for (int i = 0; i < 10_000_000; i++) count++; };
+    Thread a = new Thread(r), b = new Thread(r);
+    a.start(); b.start();
+    a.join(); b.join();
+    System.out.println(count);   // you'd expect 20000000
+  }
+}
+```
+
+Save it as `Race.java` and run `java Race.java` a few times. The result is too low, and different each time. Note that `volatile` doesn’t save it. Then swap in an `AtomicInteger`.
+
+## Say it in an interview
+
+<Say>
+“A race condition is when the result depends on timing. The classic is count++, which is really read, add and write, so two threads can lose an update. I’d protect the critical section with a mutex, or use an atomic type if it’s a single value. Best of all is not sharing mutable state.
+
+A mutex has an owner and lets one thread in. A semaphore has permits and lets N in, so it’s good for limiting. Besides mutual exclusion there’s visibility: in Java, volatile makes writes visible but doesn’t make compound actions atomic.”
+</Say>
+
+## Check yourself
+
+<Q q="Is count++ safe if count is volatile?">No. volatile makes sure you see the latest value, but read, add and write are still separate steps, so updates can be lost.</Q>
+<Q q="Mutex or semaphore for limiting calls to a service to 10 at a time?">A semaphore with 10 permits. A mutex would allow only one.</Q>
+<Q q="Why should you not hold a lock while calling another service?">The call may take seconds, and everyone who needs the lock waits that long too. Copy what you need, release the lock, then call.</Q>
+<Q q="Why wait in a while loop?">After waking up, the condition may be false again, because another thread was quicker or because of a spurious wakeup. The loop checks again.</Q>
+<Q q="When would compare-and-swap be a poor choice?">When many threads fight over the same value, since most attempts fail and are repeated. Or when several values must change together.</Q>

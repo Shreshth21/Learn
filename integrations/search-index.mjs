@@ -1,6 +1,6 @@
 /**
  * After the build, turns every lesson page into search entries, one per section and one per "Check yourself" question,
- * and writes them to dist/networks/search.json. Reading the finished HTML means diagram labels are searchable too.
+ * and writes them to dist/<course>/search.json. Reading the finished HTML means diagram labels are searchable too.
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -47,10 +47,12 @@ export default function searchIndex() {
     name: 'search-index',
     hooks: {
       'astro:build:done': ({ dir, logger }) => {
-        const base = fileURLToPath(new URL('./networks/', dir))
-        const all = readdirSync(base).filter((f) => f.endsWith('.html')).flatMap((f) => entriesOf(readFileSync(base + f, 'utf8'), f.replace('.html', '')))
-        writeFileSync(base + 'search.json', JSON.stringify(all))
-        logger.info(`${all.length} search entries`)
+        for (const course of readdirSync('src/content')) {
+          const base = fileURLToPath(new URL(`./${course}/`, dir))
+          const all = readdirSync(base).filter((f) => f.endsWith('.html')).flatMap((f) => entriesOf(readFileSync(base + f, 'utf8'), f.replace('.html', '')))
+          writeFileSync(base + 'search.json', JSON.stringify(all))
+          logger.info(`${course}: ${all.length} search entries`)
+        }
       },
     },
   }

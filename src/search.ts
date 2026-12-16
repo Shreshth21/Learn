@@ -15,7 +15,11 @@ const SAME = [
   ['auth', 'authentication', 'login'], ['latency', 'slow', 'delay'], ['packet loss', 'lost packet', 'retransmit'], ['mss', 'mtu'],
   ['domain name', 'dns'], ['handshake', 'syn'], ['encryption', 'encrypted'], ['ddos', 'syn flood'], ['hol', 'head-of-line blocking'],
   ['hls', 'dash', 'streaming video'], ['monitoring', 'metrics', 'prometheus', 'datadog'], ['http2', 'http/2'], ['http3', 'http/3', 'quic'],
-  ['cross origin', 'cors'], ['subnet mask', 'cidr', 'subnet'], ['ipsec', 'vpn', 'tunnel'],
+  ['oom', 'out of memory', 'oom killer'], ['mutex', 'lock', 'mutual exclusion'], ['virtual thread', 'virtual threads', 'loom'], ['syscall', 'system call'],
+  ['race', 'race condition', 'lost update'], ['docker', 'container', 'containers'], ['cfs', 'eevdf', 'scheduler'], ['ipc', 'pipe', 'shared memory'], ['segfault', 'segmentation fault'],
+  ['llm', 'language model'], ['rag', 'retrieval-augmented generation', 'retrieval'], ['mcp', 'model context protocol'], ['vector database', 'vector search', 'pgvector'],
+  ['function calling', 'tool calling', 'tools'], ['jailbreak', 'prompt injection'], ['evals', 'evaluation', 'test set'], ['lora', 'fine-tuning'], ['hallucination', 'made-up'],
+  ['context window', 'context length'], ['quantization', 'quantisation'], ['cross origin', 'cors'], ['subnet mask', 'cidr', 'subnet'], ['ipsec', 'vpn', 'tunnel'],
 ]
 
 /** Words that say nothing about the topic, ignored when someone types a whole question. */

@@ -1,0 +1,149 @@
+---
+n: 6
+title: Deadlocks
+short: Everyone waits for everyone else
+part: Working together
+minutes: 22
+intro: Locks stop threads from stepping on each other. Used carelessly, they also stop them completely, for ever. It’s one of the most asked questions in this whole course.
+sources:
+  - ['Coffman, Elphick, Shoshani: System Deadlocks (1971)', 'https://doi.org/10.1145/356586.356588']
+  - ['PostgreSQL: deadlocks', 'https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-DEADLOCKS']
+  - ['Java API: Lock.tryLock', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/locks/Lock.html']
+  - ['Java tools: jstack', 'https://docs.oracle.com/en/java/javase/25/docs/specs/man/jstack.html']
+---
+
+<Walk label="Two bank transfers blocking each other" h={260}
+  nodes={{ a: [56, 130, 'Thread A', 'thread', 'you'], x: [180, 60, 'Asha’s', 'lock', 'lock'], y: [180, 178, 'Ravi’s', 'lock', 'lock'], b: [304, 130, 'Thread B', 'thread', 'dns'] }}
+  wires={['a-x', 'a-y', 'b-x', 'b-y']}
+  steps={[
+    { title: 'Two transfers at once', text: 'A moves money from Asha to Ravi. B moves money from Ravi to Asha. Each must lock both accounts.', on: ['a', 'b'], say: [[60, 78, 'Asha → Ravi', 'you'], [300, 78, 'Ravi → Asha', 'dns']] },
+    { title: 'A locks Asha’s account', text: 'So far so good.', on: ['a', 'x'], wires: ['a-x'], tone: 'you', say: [[60, 78, 'got Asha’s', 'you']] },
+    { title: 'B locks Ravi’s account', text: 'At almost the same moment. Also fine.', on: ['b', 'y'], wires: ['b-y'], tone: 'dns', say: [[60, 78, 'got Asha’s', 'you'], [300, 78, 'got Ravi’s', 'dns']] },
+    { title: 'A needs Ravi’s account', text: 'B has it. A waits.', on: ['a', 'y'], wires: ['a-y'], tone: 'bad', dash: true, say: [[60, 78, 'waiting', 'bad'], [300, 78, 'got Ravi’s', 'dns']] },
+    { title: 'B needs Asha’s account', text: 'A has it. B waits too. Neither will ever let go of what it has. That’s a deadlock.', on: ['a', 'b', 'x', 'y'], wires: ['a-y', 'b-x'], tone: 'bad', dash: true, say: [[60, 78, 'waiting', 'bad'], [300, 78, 'waiting', 'bad']] },
+  ]} cap="No error and no crash. The two threads simply stop, and the CPU is idle." />
+
+## The four conditions
+
+A deadlock needs **all four** of these at once. Learn them: interviewers ask for the list.
+
+<Hops items={[
+  ['Mutual exclusion', 'Only one can hold the thing at a time.', 'lock'],
+  ['Hold and wait', 'You keep what you have while asking for more.', 'lock'],
+  ['No pre-emption', 'Nobody can take it away from you.', 'lock'],
+  ['Circular wait', 'A waits for B, and B waits for A. Or a longer ring.', 'bad'],
+]} cap="Take away any one, and a deadlock is impossible. Every prevention method does exactly that." />
+
+## Preventing it
+
+### Always lock in the same order
+
+This breaks the **circle**. It’s the simplest method and the most used one. Pick any fixed order, such as the account number, and follow it everywhere.
+
+<Seq actors={[['Thread A', 'you'], ['Locks', 'lock'], ['Thread B', 'dns']]} msgs={[
+  [0, 1, 'lock account 1', 'Got it', 'you'],
+  [2, 1, 'lock account 1', 'Taken. B waits, holding nothing', 'dns'],
+  [0, 1, 'lock account 2', 'Got it', 'you'],
+  { bar: 'A moves the money', tone: 'you' },
+  [0, 1, 'unlock both', '', 'you'],
+  [1, 2, 'account 1 is yours', '', 'lock'],
+  { bar: 'B goes ahead', tone: 'dns' },
+]} cap="B’s transfer goes the other way, but it still locks account 1 first." />
+
+```java
+void transfer(Account from, Account to, long amount) {
+  Account first = from.id < to.id ? from : to;
+  Account second = first == from ? to : from;
+  synchronized (first) {
+    synchronized (second) {
+      from.balance -= amount;
+      to.balance += amount;
+    }
+  }
+}
+```
+
+### Give up if you can’t get everything
+
+This breaks **hold and wait**. Try for the second lock with a time limit. If it fails, release the first, wait a moment and start again.
+
+```java
+if (a.tryLock(50, MILLISECONDS)) {
+  try {
+    if (b.tryLock(50, MILLISECONDS)) {
+      try { work(); return true; }
+      finally { b.unlock(); }
+    }
+  } finally { a.unlock(); }
+}
+return false;   // wait a random moment, retry
+```
+
+### Use fewer locks
+
+One lock for both things, or a design with no shared state, can’t deadlock. Often it’s fast enough.
+
+## Avoiding, detecting, ignoring
+
+Textbooks list four strategies.
+
+| Strategy | How | Where |
+|---|---|---|
+| Prevention | Make one of the four conditions impossible | Your own code |
+| Avoidance | Before granting, check the system would stay safe | Banker’s algorithm, mostly in exams |
+| Detection | Let it happen, find the ring, stop one | Databases |
+| Ignoring | It’s rare, restart if needed | Many general-purpose systems, for user programs |
+
+**The banker’s algorithm** in one line: each process says in advance the most it could need, and the system grants a request only if some order still exists in which everyone can finish. It’s rarely used in practice, because programs don’t know their maximum in advance.
+
+**Databases detect.** PostgreSQL waits a moment (one second by default), then checks whether the waiting transactions form a ring. If they do, it cancels one, which gets a “deadlock detected” error. So your code must be ready to **retry the whole transaction**. Updating rows in a fixed order makes it rare.
+
+## Its relatives
+
+<Grid items={[
+  ['Deadlock', 'bad', ['Everyone waits, nothing moves', 'Two people, one door: “I won’t move until you do”']],
+  ['Livelock', 'dns', ['Everyone moves, nothing gets done', 'In a corridor, both step left, both step right…', 'Fix: wait a random time before retrying']],
+  ['Starvation', 'you', ['The others get on fine', 'One never gets its turn', 'Fix: fair locks, ageing']],
+]} />
+
+**Priority inversion** is worth knowing too. A low-priority thread holds a lock that a high-priority one needs. Medium threads keep running ahead of the low one, so it never finishes, and the high one waits for all of them. The fix is **priority inheritance**: while it holds the lock, the low thread borrows the high priority.
+
+## You can deadlock without locks
+
+Anything limited will do. A common one in web services: a request takes a connection from the pool of 10, and then, still holding it, asks for a second one. If 10 requests do that together, all 10 wait for ever.
+
+The same happens when a task in a thread pool waits for another task that’s queued in the same full pool.
+
+<Note>
+**The sign of a deadlock:** requests hang, CPU is low, and there’s no error in the log. If it’s a live system, take a thread dump before you restart it. Restarting destroys the evidence.
+</Note>
+
+## See it yourself
+
+```
+# Java: says so if it finds a deadlock
+jstack <pid>
+
+# or
+jcmd <pid> Thread.print
+
+# PostgreSQL: who is waiting for whom
+SELECT pid, pg_blocking_pids(pid), query FROM pg_stat_activity
+WHERE cardinality(pg_blocking_pids(pid)) > 0;
+```
+
+## Say it in an interview
+
+<Say>
+“A deadlock is when threads each hold something another one needs, so none can continue. It takes four conditions together: mutual exclusion, hold and wait, no pre-emption and circular wait. Breaking one prevents it. In practice I acquire locks in a fixed global order, or use tryLock with a timeout and back off.
+
+Databases detect deadlocks instead and roll one transaction back, so the application should retry. To diagnose one in Java I’d take a thread dump with jstack, which reports the cycle.”
+</Say>
+
+## Check yourself
+
+<Q q="Name the four conditions for a deadlock.">Mutual exclusion, hold and wait, no pre-emption, circular wait. All four are needed.</Q>
+<Q q="Which condition does a fixed lock order break?">Circular wait. If everyone climbs the same ladder in the same direction, nobody can wait for someone further back.</Q>
+<Q q="Your app gets “deadlock detected” from PostgreSQL. What do you do?">Retry the whole transaction, because it was rolled back. Then look at why: usually two code paths update the same rows in a different order.</Q>
+<Q q="What’s the difference between a deadlock and a livelock?">In a deadlock the threads sleep and wait. In a livelock they’re active and keep reacting to each other, but make no progress.</Q>
+<Q q="Can a single thread deadlock by itself?">Yes, if it asks for a lock it already holds and the lock isn’t re-entrant. Java’s synchronized and ReentrantLock are re-entrant, so there it’s fine.</Q>

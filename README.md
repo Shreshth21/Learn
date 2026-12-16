@@ -1,8 +1,12 @@
 # Learn
 
-Illustrated courses, live at https://learn.shreshthverma.com. The first one is **Computer networks, from zero** (`/networks`): 11 lessons.
+Illustrated courses, live at https://learn.shreshthverma.com:
 
-This site is for learning. Revision cards live in the separate flashcards app (`Shreshth21/flashcards`, Tech deck, Networks).
+- **Computer networks** (`/networks`): 11 lessons
+- **Operating systems** (`/os`): 10 lessons
+- **AI for developers** (`/ai`): 10 lessons
+
+This site is for learning. Revision cards live in the separate flashcards app (`Shreshth21/flashcards`, Tech deck).
 
 ## Run it
 
@@ -15,7 +19,8 @@ npm run dev
 
 | Path | What |
 |---|---|
-| `src/content/networks/*.mdx` | One file per lesson |
+| `src/courses.ts` | The list of courses |
+| `src/content/<course>/*.mdx` | One file per lesson |
 | `src/components/` | Diagram pieces: `Walk` (step-through), `Seq` (messages), `Hops`, `Layers`, `Bars`, `Parts`, `Grid`, `Term` |
 | `src/tones.ts` | What each colour means |
 | `scripts/check.mjs` | Checks structure, links and the numbers used in the lessons |

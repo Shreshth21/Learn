@@ -1,0 +1,125 @@
+---
+n: 4
+title: CPU scheduling
+short: Who runs next, and for how long
+part: Running programs
+minutes: 25
+intro: Your laptop runs hundreds of threads on a few cores. The scheduler decides, many times a second, who goes next.
+sources:
+  - ['Linux kernel: EEVDF scheduler', 'https://docs.kernel.org/scheduler/sched-eevdf.html']
+  - ['Linux manual: scheduling', 'https://man7.org/linux/man-pages/man7/sched.7.html']
+  - ['Linux manual: /proc/loadavg', 'https://man7.org/linux/man-pages/man5/proc_loadavg.5.html']
+  - ['Linux kernel: cgroup v2 CPU limits', 'https://docs.kernel.org/admin-guide/cgroup-v2.html']
+---
+
+<Walk label="Round robin scheduling of three threads" h={222}
+  nodes={{ a: [50, 60, 'A', 'thread', 'you'], b: [126, 60, 'B', 'thread', 'dns'], c: [202, 60, 'C', 'thread', 'lock'], cpu: [310, 60, 'Core', 'cpu', 'srv'] }}
+  steps={[
+    { title: 'Three threads, one core', text: 'All three want to run. If A just kept the core until it finished, B and C could wait a very long time.', on: ['a', 'b', 'c', 'cpu'], say: [[126, 140, 'A, B and C want the core', 'mid']] },
+    { title: 'A runs for a short slice', text: 'A slice is a few milliseconds. Then a timer interrupts it.', on: ['a', 'cpu'], say: [[60, 180, 'A', 'you']] },
+    { title: 'Then B', text: 'A isn’t finished. It goes to the back of the queue, and B gets a slice.', on: ['b', 'cpu'], say: [[60, 180, 'A', 'you'], [110, 180, 'B', 'dns']] },
+    { title: 'Then C, then A again', text: 'Round and round. This simple method is called round robin.', on: ['c', 'a', 'cpu'], say: [[60, 180, 'A', 'you'], [110, 180, 'B', 'dns'], [160, 180, 'C', 'lock'], [210, 180, 'A', 'you']] },
+    { title: 'It feels like all at once', text: 'The switches are so quick that you see three things happening together.', on: ['a', 'b', 'c', 'cpu'], say: [[60, 180, 'A', 'you'], [110, 180, 'B', 'dns'], [160, 180, 'C', 'lock'], [210, 180, 'A', 'you'], [260, 180, 'B', 'dns'], [310, 180, 'C', 'lock']] },
+  ]} cap="The row of letters is time, from left to right." />
+
+Taking the CPU away from a thread that still wants it is called **pre-emption**. All the big operating systems do it. The older way, trusting programs to give up the CPU themselves, meant one bad program could freeze everything.
+
+## What “good” means
+
+Goals pull in different directions, and no scheduler wins at all of them.
+
+<Grid items={[
+  ['Response time', 'you', ['How soon you get a first reaction', 'Matters for typing, clicking, web requests']],
+  ['Throughput', 'srv', ['How much work gets done per second', 'Matters for batch jobs. Likes fewer switches']],
+  ['Fairness', 'dns', ['Everyone gets a share', 'Nobody waits forever']],
+]} />
+
+Two words interviewers use: **turnaround time** is from arriving to being finished. **Waiting time** is the part of it spent in the queue.
+
+## The classic methods
+
+Three jobs arrive together and need 24, 3 and 3 ms. Watch what the order does.
+
+<Bars unit="ms" rows={[
+  ['First come, first served', [['A 24', 24, 'you'], ['B 3', 3, 'dns'], ['C 3', 3, 'lock']]],
+  ['Shortest job first', [['B 3', 3, 'dns'], ['C 3', 3, 'lock'], ['A 24', 24, 'you']]],
+]} cap="Average waiting time: (0 + 24 + 27) ÷ 3 = 17 ms in the first, (0 + 3 + 6) ÷ 3 = 3 ms in the second. Same work, same total." />
+
+Short jobs stuck behind a long one is the **convoy effect**, like one full trolley in front of you at the checkout.
+
+| Method | Idea | Weak point |
+|---|---|---|
+| First come, first served | A simple queue | Convoy effect |
+| Shortest job first | Smallest goes first. Best average wait | You can’t know lengths in advance. Long jobs may starve |
+| Shortest remaining time | The same, but a shorter newcomer takes over | The same |
+| Round robin | Equal slices, in turn | Slice too long: slow reactions. Too short: too many switches |
+| Priority | Most important first | Low ones may starve |
+| Multilevel feedback queue | Use up your slice and you drop a level. Wait a lot and you stay high | More complex |
+
+When something low keeps losing, it’s **starvation**. The usual cure is **ageing**: the longer you wait, the more important you become.
+
+The feedback queue is clever because nobody has to say what kind of job they are. A text editor wakes for a moment and sleeps again, so it stays near the top. A video encoder uses every slice fully and sinks.
+
+## What Linux does
+
+For many years, normal threads were handled by **CFS**, the Completely Fair Scheduler. From version 6.6, the kernel began moving to **EEVDF**. The name is long, but the idea is in it: earliest eligible virtual deadline first.
+
+<Hops items={[
+  ['Keep score', 'For each thread, compare the CPU time it got with its fair share.', 'dns'],
+  ['Who’s eligible?', 'Only threads that have had their fair share or less. If you’re ahead, you wait.', 'dns'],
+  ['Who’s most urgent?', 'Each eligible thread has a deadline. The earliest one runs next.', 'srv'],
+]} cap="A thread that asks for short slices gets earlier deadlines, so quick interactive work isn’t held up." />
+
+**Nice values** change the share. They go from −20 (gets more) to 19 (very polite, gets less), and 0 is normal. Run a heavy backup with `nice -n 19` and it mostly uses time nobody else wants.
+
+There are also real-time policies, such as `SCHED_FIFO`, which always go before normal threads. They’re for things like audio, and a bug in one can hog a core.
+
+With several cores, each has its own queue, and the kernel moves threads around to balance them. It tries not to do that too often, because a moved thread leaves its warm cache behind.
+
+## Load average
+
+`uptime` shows three numbers: the average over 1, 5 and 15 minutes of threads that are running, waiting for a core, or stuck in an uninterruptible wait, which usually means the disk.
+
+<Grid items={[
+  ['8 cores, load 4', 'srv', ['About half busy', 'Plenty of room']],
+  ['8 cores, load 8', 'dns', ['About full', 'Fine for a batch machine']],
+  ['8 cores, load 30', 'bad', ['Long queues', 'Or many threads stuck on a slow disk']],
+]} />
+
+So a load of 8 means nothing until you know the number of cores. And a high load with an idle CPU points at the disk, not at the processor.
+
+<Note>
+**In containers, a CPU limit is a time budget.** A limit of half a CPU typically means 50 ms of CPU time in every 100 ms. Use it up early, and your threads are all frozen until the next period. That’s **throttling**. It can cause odd slow requests even when average CPU looks low.
+</Note>
+
+## See it yourself
+
+```
+# how many cores, and the load
+nproc; uptime
+
+# nice values: the NI column
+top
+
+# run something politely
+nice -n 19 gzip bigfile
+
+# throttled? look at nr_throttled
+cat /sys/fs/cgroup/cpu.stat
+```
+
+## Say it in an interview
+
+<Say>
+“The scheduler decides which ready thread gets a core. Modern systems are pre-emptive: a timer interrupt lets the kernel take the CPU back. Classic algorithms are first come first served, shortest job first, round robin and priority. They trade response time against throughput and fairness. Priorities can cause starvation, and ageing fixes that.
+
+Linux aims for fairness. It used CFS for years, and since 6.6 it’s been moving to EEVDF, which picks, among the threads owed CPU time, the one with the earliest virtual deadline.”
+</Say>
+
+## Check yourself
+
+<Q q="What happens if the round robin slice is very long? Or very short?">Very long: it behaves like first come, first served, and reactions get slow. Very short: too much time goes into context switches.</Q>
+<Q q="Shortest job first gives the best average waiting time. Why don’t we just use it?">We don’t know how long a job will take, and long jobs could wait forever while short ones keep arriving.</Q>
+<Q q="Load average is 40 on 8 cores, but the CPU is 90% idle. What’s going on?">On Linux, load also counts threads in uninterruptible waits. Many are probably stuck on a slow disk or network drive.</Q>
+<Q q="What is starvation, and how do you prevent it?">A thread never gets its turn because others always win. Ageing raises its priority the longer it waits.</Q>
+<Q q="A service with a CPU limit has slow spikes, though average CPU is 30%. Why?">It may use its whole budget in a short burst and then get throttled until the next period. Check nr_throttled.</Q>

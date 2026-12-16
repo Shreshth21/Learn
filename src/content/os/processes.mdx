@@ -1,0 +1,126 @@
+---
+n: 2
+title: Processes
+short: A running program, from birth to exit
+part: Running programs
+minutes: 25
+intro: A program is a file on the disk. A process is that program alive, with its own memory, open files and an ID. This lesson follows one from start to finish.
+sources:
+  - ['Linux manual: fork', 'https://man7.org/linux/man-pages/man2/fork.2.html']
+  - ['Linux manual: execve', 'https://man7.org/linux/man-pages/man2/execve.2.html']
+  - ['Linux manual: wait and zombies', 'https://man7.org/linux/man-pages/man2/wait.2.html']
+  - ['Linux manual: signals', 'https://man7.org/linux/man-pages/man7/signal.7.html']
+  - ['Bash manual: exit status and signals', 'https://www.gnu.org/software/bash/manual/html_node/Exit-Status.html']
+  - ['Kubernetes: how pods are stopped', 'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/']
+---
+
+<Walk label="A shell starting a command" h={252}
+  nodes={{ sh: [60, 70, 'Shell', 'app', 'you'], kid: [290, 70, 'Child', 'box', 'dns'], prog: [290, 178, 'ls program', 'file', 'srv'] }}
+  wires={['sh-kid']}
+  steps={[
+    { title: 'You type ls and press Enter', text: 'The shell is itself a running process. It has an ID, say 100.', on: ['sh'], say: [[60, 24, 'PID 100', 'you']] },
+    { title: 'fork: make a copy', text: 'The shell asks the kernel to copy it. Now there are two nearly identical processes: a parent and a child.', on: ['sh', 'kid'], wires: ['sh-kid'], tone: 'you', say: [[60, 24, 'PID 100', 'you'], [175, 46, 'fork()', 'you'], [290, 24, 'PID 101', 'dns']] },
+    { title: 'exec: become another program', text: 'The child asks to be replaced by ls. Same process, same ID, but new code and fresh memory.', on: ['kid', 'prog'], wires: ['prog-kid'], tone: 'srv', say: [[290, 24, 'PID 101', 'dns'], [225, 124, 'exec()', 'srv']] },
+    { title: 'The parent waits', text: 'ls prints the files. The shell sleeps meanwhile, using no CPU.', on: ['sh', 'kid'], say: [[60, 24, 'wait()', 'you'], [290, 24, 'running ls', 'srv']] },
+    { title: 'The child ends', text: 'It leaves a number behind: 0 means fine, anything else means a problem. The shell reads it and shows the next prompt.', on: ['sh'], wires: ['sh-kid'], tone: 'dns', dash: true, say: [[175, 46, 'exit code 0', 'dns']] },
+  ]} />
+
+## What a process has
+
+The kernel keeps a record for each process. In textbooks it’s called the **process control block**.
+
+<Grid items={[
+  ['Its own', 'you', ['Memory, invisible to others', 'ID (PID), and its parent’s ID', 'Open files and connections', 'User it runs as, so permissions apply', 'Current folder and environment variables']],
+  ['Saved when it’s paused', 'dns', ['Where it was in the code', 'The contents of the CPU’s registers', 'So it can continue as if nothing happened']],
+]} />
+
+Its memory is laid out in areas:
+
+<Layers items={[
+  ['Stack', 'One per thread. Function calls and their local variables. Grows and shrinks by itself.', 'you'],
+  ['Heap', 'Things created while running, such as objects.', 'srv'],
+  ['Data', 'Global variables.', 'dns'],
+  ['Code', 'The program’s instructions. Read-only.', 'mid'],
+]} cap="A list of areas, not a picture of where they sit. Lesson 7 looks at memory properly." />
+
+## The states
+
+A process isn’t always running. Most are asleep most of the time.
+
+<Walk label="States of a process" h={252}
+  nodes={{ ready: [62, 70, 'Ready', 'clock', 'dns'], run: [298, 70, 'Running', 'cpu', 'srv'], wait: [180, 176, 'Waiting', 'disk', 'mid'] }}
+  wires={['ready-run', 'run-wait', 'wait-ready']}
+  steps={[
+    { title: 'Ready', text: 'It could run right now, but every CPU core is busy. It stands in a queue.', on: ['ready'], say: [[180, 26, 'in the queue', 'dns']] },
+    { title: 'Running', text: 'The scheduler picked it. Its instructions are now running on a core.', on: ['ready', 'run'], wires: ['ready-run'], tone: 'srv', say: [[180, 46, 'your turn', 'srv']] },
+    { title: 'Back to ready', text: 'Its time slice ended, so someone else gets a go. It did nothing wrong.', on: ['ready', 'run'], wires: ['ready-run'], tone: 'dns', say: [[180, 46, 'time’s up', 'dns']] },
+    { title: 'Waiting', text: 'It asked for something slow, like a disk read or a reply from the network. It sleeps and uses no CPU.', on: ['run', 'wait'], wires: ['run-wait'], tone: 'you', say: [[292, 152, 'read()', 'you']] },
+    { title: 'Ready again', text: 'The data arrived. It doesn’t jump straight onto the CPU. It joins the queue.', on: ['wait', 'ready'], wires: ['wait-ready'], tone: 'srv', say: [[68, 152, 'data is here', 'srv']] },
+  ]} cap="Waiting is also called blocked or sleeping. A process goes from waiting to ready, never straight to running." />
+
+## Why fork is cheap
+
+Copying a process that uses 2 GB sounds slow. It isn’t, because Linux doesn’t copy the memory. Parent and child share the same pages, marked read-only. Only when one of them writes to a page does the kernel copy that one page. This is **copy-on-write**.
+
+Redis uses this to save a snapshot: it forks, and the child writes the data to disk as it was at that moment while the parent keeps serving requests.
+
+## Endings
+
+<Hops items={[
+  ['The process ends', 'It finishes, or a signal kills it. Its memory and files are released.', 'you'],
+  ['A small record stays', 'The kernel keeps its ID and exit status, so the parent can ask how it went. Until then it’s called a zombie.', 'dns'],
+  ['The parent calls wait', 'It collects the status, and the record disappears.', 'srv'],
+]} />
+
+<Grid items={[
+  ['Zombie', 'dns', ['Finished, but the parent hasn’t collected its status', 'Uses no CPU and no memory of its own', 'Thousands of them use up process IDs', 'You can’t kill it. Fix or stop the parent']],
+  ['Orphan', 'you', ['Still running, but its parent has ended', 'It’s adopted, usually by process 1', 'Process 1 collects its status when it ends']],
+]} />
+
+## Signals
+
+A signal is a tiny message to a process. These are the ones to know.
+
+| Signal | Number | Meaning |
+|---|---|---|
+| SIGINT | 2 | You pressed Ctrl+C |
+| SIGKILL | 9 | Die now. The program can’t catch or ignore it |
+| SIGSEGV | 11 | You used memory you shouldn’t have |
+| SIGTERM | 15 | Please stop. The polite default of `kill` |
+
+After **SIGTERM** a good program finishes its current requests, closes its files and exits. This is a **graceful shutdown**. Docker and Kubernetes send SIGTERM first, and SIGKILL only if you take too long (30 seconds by default in Kubernetes).
+
+When a signal kills a process, the shell shows 128 plus its number as the exit code. So 137 is 128 + 9: killed by SIGKILL, often because memory ran out. And 143 is 128 + 15: asked to stop.
+
+<Note>
+**Don’t start with kill -9.** The program gets no chance to clean up, so you may be left with half-written files or stale lock files. Try plain `kill` first.
+</Note>
+
+## See it yourself
+
+```
+# the process tree (Linux)
+ps -ef --forest
+
+# state of each process: R running, S sleeping, D waiting for disk, Z zombie
+ps -eo pid,ppid,stat,comm | head
+
+# the exit code of the last command
+ls /nope; echo $?
+```
+
+## Say it in an interview
+
+<Say>
+“A process is a running program with its own address space, open files and ID. It moves between ready, running and waiting. On Linux, a new one is made with fork, which copies the parent using copy-on-write, and exec, which loads a different program into it.
+
+When it ends, the kernel keeps its exit status until the parent collects it with wait. In between it’s a zombie. If the parent ends first, the child is an orphan and gets adopted. For shutdown, SIGTERM asks politely and can be handled. SIGKILL can’t.”
+</Say>
+
+## Check yourself
+
+<Q q="What’s the difference between a program and a process?">A program is a file. A process is a running instance of it, with memory and state. You can have five processes of the same program.</Q>
+<Q q="Can a process go straight from waiting to running?">No. When what it was waiting for is done, it becomes ready. The scheduler then decides when it runs.</Q>
+<Q q="You see a zombie and run kill -9 on it. Nothing happens. Why?">It’s already dead. Only its exit status is left. The parent has to collect it, or the parent has to end so the zombie gets adopted and cleaned up.</Q>
+<Q q="Your container exits with code 137. What happened?">128 + 9, so it got SIGKILL. The usual reasons: it went over its memory limit, or it ignored SIGTERM and was killed when the time ran out.</Q>
+<Q q="Why does fork return two different values?">Both copies continue from the same line and need to know who they are. The child gets 0 and the parent gets the child’s ID.</Q>

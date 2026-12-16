@@ -1,0 +1,116 @@
+---
+n: 3
+title: Inside the transformer
+short: Attention, explained without maths
+part: How models work
+minutes: 25
+intro: Nearly every modern language model is a transformer. The idea that makes it work is called attention. You don’t need maths to understand it, and interviewers do ask.
+sources:
+  - ['Vaswani et al.: Attention Is All You Need', 'https://arxiv.org/abs/1706.03762']
+  - ['Mikolov et al.: word vectors', 'https://arxiv.org/abs/1301.3781']
+  - ['Hugging Face: the KV cache', 'https://huggingface.co/docs/transformers/cache_explanation']
+---
+
+<Walk label="Attention linking the word it to cup" h={200}
+  nodes={{ a: [50, 130, 'cup', 'file', 'you'], b: [137, 130, 'fell', 'file', 'mid'], c: [223, 130, 'because', 'file', 'mid'], d: [310, 130, 'it', 'file', 'srv'] }}
+  steps={[
+    { title: 'A sentence', text: '“The cup fell because it was slippery.” What does “it” mean? You know at once: the cup.', on: ['a', 'b', 'c', 'd'] },
+    { title: '“it” asks a question', text: 'Roughly: which thing am I standing for? In the model, that question is a list of numbers, called the query.', on: ['d'], say: [[278, 70, 'who am I about?', 'srv']] },
+    { title: 'The other words say what they offer', text: 'Each has its own list of numbers, called the key. “cup” says something like: I’m a thing.', on: ['a', 'b', 'c'], say: [[50, 70, 'a thing', 'you'], [137, 70, 'an action', 'mid'], [223, 70, 'a link', 'mid']] },
+    { title: 'Query and keys are compared', text: 'The better they match, the more weight that word gets. “cup” fits best.', on: ['a', 'b', 'c', 'd'], say: [[50, 70, '80%', 'you'], [137, 70, '15%', 'mid'], [223, 70, '5%', 'mid']] },
+    { title: '“it” takes on the meaning', text: 'It mixes in what the other words carry (their values), by weight. Now “it” means mostly “cup”.', on: ['a', 'd'], say: [[290, 70, 'it = the cup', 'srv']] },
+  ]} cap="A simplified picture with invented percentages. The real questions and answers are learned number patterns, not English." />
+
+That’s **attention**: every token looks at the other tokens, decides which ones matter to it, and takes in some of their information.
+
+## Step 1: words become points
+
+Each token is first turned into a long list of numbers, a **vector**. Think of it as a position on a map, only with hundreds or thousands of directions instead of two. Words with similar uses end up near each other.
+
+<Grid items={[
+  ['Near each other', 'srv', ['king, queen, prince', 'run, walk, sprint']],
+  ['Far apart', 'mid', ['king and sprint']],
+]} />
+
+At this stage “bank” has a single position, whether it’s the river or the money kind. The next steps fix that.
+
+## Step 2: attention, many times over
+
+Each token makes three lists of numbers:
+
+| Name | Like in a library | Meaning |
+|---|---|---|
+| Query | What you ask for | What am I looking for? |
+| Key | The label on a book’s spine | What do I offer? |
+| Value | What’s in the book | What you get from me if we match |
+
+Compare my query with everyone’s key, turn the results into weights that add up to 100%, and take the mix of their values. That’s the whole trick.
+
+It’s done several times side by side, with different learned questions. These are the **attention heads**. One may follow who does what, another may link brackets in code. This is called **multi-head attention**.
+
+While it’s writing, a model may only look **backwards**. The next word doesn’t exist yet. This is called masking.
+
+## Step 3: think it over
+
+After attention, each token goes by itself through a small network, the **feed-forward** part. Put simply, attention collects information from others, and this step works with it.
+
+## Step 4: repeat, then guess
+
+Attention plus feed-forward is one **layer**. A model stacks dozens of them. Early layers seem to catch simple things such as grammar, and later ones more abstract ones.
+
+<Hops items={[
+  ['Tokens become vectors', 'Plus information about their position, because attention alone ignores word order.', 'you'],
+  ['Layer 1: attention, then feed-forward', '“bank” notices “river” next to it.', 'srv'],
+  ['Layer 2, 3, 4 …', 'Meaning gets richer each time.', 'srv'],
+  ['Last layer', 'The vector of the last token now holds what’s needed to continue.', 'srv'],
+  ['A score for every token in the list', 'Scores become chances, and one is picked (lesson 2).', 'dns'],
+]} />
+
+## Why it beat what came before
+
+Older networks (RNNs) read one word after the other, like through a keyhole. Two problems: by the end of a long text they’d lost the beginning, and the steps couldn’t be done at the same time.
+
+A transformer looks at all words together. Any word can reach any other directly, and a GPU can work on all of them at once. That’s what made training on enormous amounts of text possible. The paper that introduced it, in 2017, was called “Attention Is All You Need”.
+
+## The price: everyone looks at everyone
+
+With 10 tokens there are 100 pairs. With 1,000 tokens there are a million. **Twice the text, four times the comparisons.**
+
+<Bars unit="thousand pairs" rows={[
+  ['1,000 tokens', [['', 1000, 'srv']]],
+  ['2,000 tokens', [['4000', 4000, 'dns']]],
+  ['4,000 tokens', [['16000', 16000, 'bad']]],
+]} cap="For plain attention over the whole text. This is one reason why long inputs are slow and expensive." />
+
+### The KV cache
+
+The model writes one token at a time. Without a trick, it would redo all the work for the whole text at every step. But the keys and values of earlier tokens don’t change. So they’re kept in memory and reused: the **KV cache**.
+
+That explains two things you’ll notice in practice:
+
+- The **first** token takes longest, because all your input has to be read. After that they come at a steady pace.
+- **Prompt caching**: many providers can keep this cache between requests. If your prompts start with the same long instructions, that part becomes cheaper and quicker. So put what never changes at the start.
+
+<Note>
+**Encoder or decoder?** The original transformer had two halves. Models that write text (GPT-style) use just the **decoder**, which only looks backwards. Models that need to understand a given text, for search or sorting, often use an **encoder**, which looks both ways. BERT is the famous example.
+</Note>
+
+## See it yourself
+
+Search for “transformer explainer” or “LLM visualization”. Several free pages let you type a sentence and watch the attention weights. Try “The animal didn’t cross the street because it was too tired”, and see where “it” looks. Then swap “tired” for “wide”.
+
+## Say it in an interview
+
+<Say>
+“A transformer turns tokens into vectors and passes them through many layers. Each layer has attention and a feed-forward network. In attention, every token has a query, a key and a value. Its query is compared with the other tokens’ keys, and the match decides how much of each value it takes in. So ‘it’ can pick up the meaning of ‘cup’.
+
+Compared with RNNs, it handles long-range links better and can be computed in parallel, which suits GPUs. The downside is that the cost of plain attention grows with the square of the length. When generating, the KV cache saves us from recomputing earlier tokens.”
+</Say>
+
+## Check yourself
+
+<Q q="In one sentence, what does attention do?">It lets each token decide which other tokens matter to it, and take in their information by that weight.</Q>
+<Q q="What are query, key and value?">Query: what this token is looking for. Key: what each token offers. Value: the information passed on when a query and a key match.</Q>
+<Q q="Why does a transformer need information about positions?">Attention treats the tokens as a bag without order. Without positions, “dog bites man” and “man bites dog” would look the same.</Q>
+<Q q="If the input doubles, what happens to the number of comparisons in plain attention?">It goes up about four times, because every token is compared with every other.</Q>
+<Q q="Why does the first word of an answer take longer than the rest?">The model has to process your entire input first. After that, the KV cache lets it do only the new token’s work at each step.</Q>
