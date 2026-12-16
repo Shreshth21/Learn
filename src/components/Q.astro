@@ -1,7 +1,8 @@
 ---
 interface Props { q: string }
+const id = 'q-' + Astro.props.q.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
 ---
-<details><summary>{Astro.props.q}</summary><div><slot /></div></details>
+<details id={id}><summary>{Astro.props.q}</summary><div><slot /></div></details>
 <style>
   details { border-bottom: 1px solid var(--line); }
   summary { color: var(--text); font-weight: 600; cursor: pointer; line-height: 1.4; padding: 14px 30px 14px 0; position: relative; list-style: none; }

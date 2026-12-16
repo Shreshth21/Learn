@@ -54,3 +54,9 @@ td:first-child { color: var(--text); font-weight: 600; }
 td code { white-space: nowrap; }
 /* Show raw text exactly as typed: no joined symbols such as == or => */
 code, pre, .mono { hyphens: none; font-variant-ligatures: none; }
+
+.searchbox { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--mute); text-align: left; font-size: 16px; }
+.searchbox span { flex: 1; } .searchbox kbd { display: none; font: 600 13px/22px var(--sans); border: 1px solid var(--line); border-radius: 6px; padding: 0 7px; }
+.searchbox svg, .find svg { width: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.find { border: 0; background: none; color: var(--text); width: 44px; height: 44px; display: grid; place-items: center; }
+@media (hover: hover) and (min-width: 1000px) { .searchbox:hover { color: var(--text); } .searchbox kbd { display: block; } }
