@@ -1,0 +1,193 @@
+---
+n: 11
+title: More than one machine
+short: Replication, partitioning, sharding and CAP
+part: Beyond one machine
+minutes: 32
+intro: One good server takes you surprisingly far. But one day it’s too small, or it fails. Then you need several, and with them comes a new problem, because copies can disagree.
+sources:
+  - ['PostgreSQL: high availability and replication', 'https://www.postgresql.org/docs/current/high-availability.html']
+  - ['PostgreSQL: table partitioning', 'https://www.postgresql.org/docs/current/ddl-partitioning.html']
+  - ['Brewer: CAP Twelve Years Later', 'https://www.infoq.com/articles/cap-twelve-years-later-How-the-Rules-Have-Changed']
+  - ['Abadi: Consistency Tradeoffs in Modern Distributed Database System Design (PACELC)', 'https://cs.umd.edu/~abadi/papers/abadi-pacelc.pdf']
+  - ['Apache Cassandra: Dynamo', 'https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html']
+---
+
+<Walk label="A read from a replica that lags behind" h={260}
+  nodes={{ a: [56, 120, 'You', 'phone', 'you'], p: [190, 60, 'Primary', 'db', 'srv'], r: [300, 180, 'Replica', 'db', 'dns'] }}
+  wires={['a-p', 'a-r', 'p-r']}
+  steps={[
+    { title: 'You change your name', text: 'All writes go to one server, the primary. It saves and says “done”.', on: ['a', 'p'], wires: ['a-p'], tone: 'you', say: [[280, 60, 'name: Asha V', 'srv']] },
+    { title: 'A copy is on its way', text: 'The primary sends its log to the replica. That takes a moment.', on: ['p', 'r'], wires: ['p-r'], tone: 'dns', say: [[280, 60, 'name: Asha V', 'srv'], [300, 236, 'name: Asha', 'mid']] },
+    { title: 'You reload the page', text: 'This read goes to the replica, to take load off the primary.', on: ['a', 'r'], wires: ['a-r'], tone: 'bad', say: [[120, 214, 'still the old name!', 'bad'], [300, 236, 'name: Asha', 'mid']] },
+    { title: 'A moment later, it’s there', text: 'The replica has caught up. This is called eventual consistency.', on: ['a', 'p', 'r'], wires: ['a-r'], tone: 'srv', say: [[280, 60, 'name: Asha V', 'srv'], [300, 236, 'name: Asha V', 'srv']] },
+  ]} cap="The delay is called replication lag. Usually it’s tiny, but under load it can be seconds." />
+
+We tried this with PostgreSQL. With the replica paused, the primary counted 2 rows and the replica 1. After resuming, both had 2. And a write to the replica was refused: “cannot execute INSERT in a read-only transaction”.
+
+## Before you add machines
+
+Try these first, in this order. They’re far simpler.
+
+1. Fix slow queries and add missing indexes.
+2. Cache what’s read often.
+3. Use a connection pool.
+4. Buy a bigger machine (**vertical scaling**).
+5. Add replicas, if **reads** are the problem.
+6. Shard, if **writes** or the sheer amount of data are the problem. Last, because it’s the hardest.
+
+## Replication: the same data several times
+
+<Grid items={[
+  ['What for', 'srv', ['If one fails, another takes over', 'Spread the reads', 'Be close to users all over the world']],
+  ['What it doesn’t do', 'bad', ['More writes per second', 'Every copy has to do all of them', 'It’s no backup either (lesson 10)']],
+]} />
+
+### Wait for the copy or not?
+
+<Seq actors={[['App', 'you'], ['Primary', 'srv'], ['Replica', 'dns']]} msgs={[
+  [0, 1, 'COMMIT', '', 'you'],
+  [1, 2, 'log', '', 'srv'],
+  { bar: 'Synchronous: wait for this', tone: 'lock' },
+  [2, 1, 'got it', '', 'dns'],
+  [1, 0, 'done', '', 'srv'],
+]} cap="Asynchronous would send “done” right after the COMMIT, and the log a little later." />
+
+| | Asynchronous | Synchronous |
+|---|---|---|
+| Commit | Fast | Waits for the network |
+| If the primary dies | The last changes may be lost | Nothing confirmed is lost |
+| If the replica dies | No matter | Writes stop, unless there’s another one |
+
+PostgreSQL is asynchronous by default. A common compromise: one nearby replica synchronous, the rest asynchronous.
+
+### Against the old name
+
+- Read your own changes from the primary, for example for a few seconds after a write.
+- Keep each user on the same replica, so that time never seems to run backwards.
+- For important things, such as an account balance, always read from the primary.
+
+### Who’s in charge?
+
+<Hops items={[
+  ['One primary', 'All writes in one place. Simple, and the usual choice. PostgreSQL, MySQL.', 'srv'],
+  ['Several primaries', 'Writes in several places, such as one per continent. But what if two change the same row? Conflicts must be resolved.', 'dns'],
+  ['No primary', 'Any copy takes writes, and often a majority decides. Cassandra.', 'you'],
+]} />
+
+If the primary fails, a replica takes over: **failover**. The danger is **split brain**: the old primary wasn’t dead, just unreachable, and now two accept writes. That’s why a majority has to agree on who’s in charge.
+
+### Majorities: R + W > N
+
+With N copies, write to W and read from R. If **R + W > N**, at least one copy you read has the latest write.
+
+<Term lines={[
+  ['srv', 'N=3, W=2, R=2 → 4 > 3  they overlap'],
+  ['bad', 'N=3, W=1, R=1 → 2 ≤ 3  may be old'],
+]} cap="With W = 2 and R = 2, one of the three can fail, and everything continues." />
+
+## Partitioning: cutting a table into pieces
+
+**Within one server**, a huge table is split into parts, often by month.
+
+<Term lines={[
+  ['you', 'SELECT * FROM ev'],
+  ['you', "WHERE at = '2026-02-14'"],
+  ['srv', '→ Seq Scan on ev_02'],
+]} cap="A real plan. The table has a part for each month, and only February is read. This is called partition pruning." />
+
+And throwing away old data means dropping a part, which is instant, instead of deleting millions of rows.
+
+- **Horizontal** partitioning splits rows. **Vertical** splits columns: the large, rarely needed ones go into a table of their own.
+- By **range** (date), by **list** (country) or by **hash** (evenly spread).
+
+## Sharding: pieces on different servers
+
+Now each server has only part of the data. So writes are spread as well.
+
+<Walk label="Choosing a shard by customer" h={260}
+  nodes={{ a: [56, 120, 'App', 'app', 'you'], r: [180, 120, 'Router', 'split', 'dns'], s1: [308, 46, 'Shard 1', 'db', 'srv'], s2: [308, 126, 'Shard 2', 'db', 'srv'], s3: [308, 206, 'Shard 3', 'db', 'srv'] }}
+  wires={['a-r', 'r-s1', 'r-s2', 'r-s3']}
+  steps={[
+    { title: 'Orders of customer 4711', text: 'The shard key here is the customer number. It decides where the data is.', on: ['a', 'r'], wires: ['a-r'], tone: 'you', say: [[110, 50, 'customer 4711', 'you']] },
+    { title: 'One shard answers', text: 'All orders of one customer are together. That’s quick, and the others aren’t bothered.', on: ['r', 's2'], wires: ['r-s2'], tone: 'srv', say: [[110, 50, '4711 → shard 2', 'dns']] },
+    { title: 'But: “the 10 largest orders”', text: 'No customer is given. So all shards have to be asked, and the results merged.', on: ['r', 's1', 's2', 's3'], wires: ['r-s1', 'r-s2', 'r-s3'], tone: 'bad', say: [[110, 50, 'ask everyone', 'bad']] },
+    { title: 'And if one customer is huge?', text: 'Then their shard is overloaded while the others are bored. That’s a hot spot.', on: ['s2'], say: [[110, 50, 'hot spot', 'bad']] },
+  ]} />
+
+**A good shard key** has many different values, spreads the load evenly, and appears in nearly every query. `country` is bad (few, uneven). `created_at` is bad (all new rows go to the same shard). `customer_id` is often good.
+
+What gets hard:
+
+- **Joins** across shards
+- **Transactions** across shards
+- **Unique** values across all shards
+- **Moving data** when a shard is added
+
+On that last point: with `hash % 4` and a fifth server, the calculation becomes `hash % 5`, and 80% of the data has to move. **Consistent hashing** moves only about a fifth.
+
+<Bars unit="% of keys move" rows={[
+  ['hash % 4 becomes hash % 5', [['80', 80, 'bad']]],
+  ['Consistent hashing', [['20', 20, 'srv']]],
+]} cap="From four to five servers. The 20% is an average: just the share that the new server takes over." />
+
+### Transactions across servers
+
+**Two-phase commit** (2PC): a coordinator asks everyone, “can you?” (prepare). Only if all say yes, it says “do it” (commit).
+
+Its weakness: if the coordinator fails in between, everyone has said yes, holds their locks, and waits. That’s why services often prefer a **saga**: a chain of local transactions, with a reversing step for each if something goes wrong.
+
+## CAP
+
+The network between two servers fails. Both are running, but can’t reach each other. Now a write arrives. What do you do?
+
+<Grid items={[
+  ['Consistency (CP)', 'lock', ['Refuse, until they can talk again', 'No wrong answers, but errors', 'For account balances']],
+  ['Availability (AP)', 'you', ['Accept it and sort it out later', 'Always an answer, perhaps an old one', 'For likes, shopping baskets']],
+]} />
+
+That’s the **CAP theorem**: during a network split (**P**artition), you can’t have both **C**onsistency and **A**vailability.
+
+“Pick two of three” is the usual short version, but even its author, Eric Brewer, calls it misleading. You can’t choose to have no network failures. And as long as there are none, you needn’t give anything up.
+
+**PACELC** adds what matters on normal days: if there’s a **P**artition, choose **A** or **C**. **E**lse, choose **L**atency or **C**onsistency. Waiting for all copies is correct but slow. Not waiting is quick, but you may read old values.
+
+<Note>
+**The C in CAP isn’t the C in ACID.** In CAP, it means that every read sees the latest write, as if there were only one copy. In ACID, it means that the rules hold.
+</Note>
+
+## See it yourself
+
+Partitions need just one server:
+
+```sql
+CREATE TABLE ev (id int, at date NOT NULL)
+  PARTITION BY RANGE (at);
+CREATE TABLE ev_01 PARTITION OF ev
+  FOR VALUES FROM ('2026-01-01') TO ('2026-02-01');
+CREATE TABLE ev_02 PARTITION OF ev
+  FOR VALUES FROM ('2026-02-01') TO ('2026-03-01');
+
+-- only one part
+EXPLAIN SELECT * FROM ev
+WHERE at = '2026-02-14';
+-- all parts
+EXPLAIN SELECT * FROM ev WHERE id = 5;
+```
+
+## Say it in an interview
+
+<Say>
+“First I’d optimise queries, cache, and scale up. If reads are the bottleneck, I add replicas. They’re usually asynchronous, so there’s replication lag, and I send reads that must be fresh to the primary. If writes or data size are the limit, I shard by a key that spreads the load and appears in most queries. The price is that joins, transactions and unique constraints across shards get hard.
+
+CAP says that during a network partition I must choose between consistency and availability. PACELC adds that even without one, there’s a trade-off between latency and consistency. I decide per use case: balances are consistent, like counts may lag.”
+</Say>
+
+## Check yourself
+
+<Q q="Does adding read replicas help if the database can’t keep up with writes?">No. Every replica has to process all writes as well. You’d need a bigger machine, fewer writes, or sharding.</Q>
+<Q q="Partitioning or sharding: what’s the difference?">Partitioning splits a table into parts, normally on the same server. Sharding spreads the parts over several servers.</Q>
+<Q q="Why is created_at a poor shard key?">All new rows land on the same shard, so one does all the writing while the others are idle.</Q>
+<Q q="N = 5 and W = 3. How large must R be to always see the latest write?">At least 3, because R + W has to be greater than 5.</Q>
+<Q q="Is “pick two of three” a good description of CAP?">Not really. Network splits happen whether you like it or not. The choice is between consistency and availability, and only while there’s a split.</Q>
+<Q q="After saving, a user sees old data. What’s the cause, and the fix?">The read went to a replica that’s lagging behind. Read from the primary for a short while after a write by the same user.</Q>

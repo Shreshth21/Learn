@@ -1,0 +1,141 @@
+---
+n: 1
+title: What a database system does
+short: Why not just use files, and what happens to a query
+part: Tables and design
+minutes: 20
+intro: You could save your app’s data in a file. It works, until two people save at once, the power fails, or you need one row out of ten million. A database system exists to solve exactly those problems.
+sources:
+  - ['PostgreSQL: the path of a query', 'https://www.postgresql.org/docs/current/query-path.html']
+  - ['PostgreSQL: architecture', 'https://www.postgresql.org/docs/current/tutorial-arch.html']
+  - ['Codd: A Relational Model of Data for Large Shared Data Banks (1970)', 'https://doi.org/10.1145/362384.362685']
+---
+
+<Walk label="The path of a query through a database" h={260}
+  nodes={{ app: [52, 60, 'Your app', 'app', 'you'], plan: [180, 60, 'Planner', 'brain', 'dns'], mem: [308, 60, 'Memory', 'ram', 'dns'], disk: [308, 180, 'Disk', 'disk', 'srv'] }}
+  wires={['app-plan', 'plan-mem', 'mem-disk']}
+  steps={[
+    { title: 'You ask for something', text: 'You say what you want, not how to get it. That’s the special thing about SQL.', on: ['app'], say: [[120, 130, 'orders of customer 4711', 'you']] },
+    { title: 'The database checks and plans', text: 'Is the SQL valid? Are you allowed? Then it weighs up several ways to get the rows and picks the cheapest.', on: ['app', 'plan'], wires: ['app-plan'], tone: 'you', say: [[120, 130, 'use the index', 'dns']] },
+    { title: 'It looks in memory first', text: 'Recently used data is kept in memory. With luck, everything’s already there.', on: ['plan', 'mem'], wires: ['plan-mem'], tone: 'dns', say: [[200, 130, 'is it here?', 'dns']] },
+    { title: 'Otherwise it goes to the disk', text: 'It reads whole blocks, called pages, and keeps them in memory for the next query.', on: ['mem', 'disk'], wires: ['mem-disk'], tone: 'srv', say: [[200, 180, 'fetch page', 'srv']] },
+    { title: 'You get your rows', text: 'You never had to know where they were.', on: ['app', 'plan', 'mem'], wires: ['app-plan', 'plan-mem'], tone: 'srv', say: [[120, 130, '20 rows', 'srv']] },
+  ]} cap="In this course: blue is you or the first transaction, amber is the database at work or a second transaction, green is stored data, purple is keys, locks and logs, red is trouble." />
+
+A **database** is the data. A **database management system** (DBMS) is the program that looks after it, such as PostgreSQL, MySQL or Oracle. If it stores data as tables that can refer to each other, it’s a **relational** DBMS, or RDBMS.
+
+## Why not just files?
+
+Imagine a shop that keeps its orders in `orders.csv`.
+
+<Hops items={[
+  ['Two people save at the same time', 'The second overwrites the first. A database lets many people work at once without harm (lessons 8 and 9).', 'bad'],
+  ['The power fails halfway through', 'Money left one account and never reached the other. A database does all of it or nothing (lesson 7).', 'bad'],
+  ['You need one order out of ten million', 'You’d have to read the whole file. A database has indexes (lesson 5).', 'bad'],
+  ['A customer moves house', 'Her address is in 80 rows, and you change 79. A good design stores it once (lesson 3).', 'bad'],
+  ['Someone writes “abc” as the price', 'The file accepts it. A database refuses (lesson 2).', 'bad'],
+  ['The trainee opens the salaries', 'A file is all or nothing. A database gives each person their own rights.', 'bad'],
+]} />
+
+Each of these problems has a lesson in this course.
+
+## Say what, not how
+
+In Java, you’d write a loop: go through the orders, compare, collect. In SQL, you describe the result:
+
+```sql
+SELECT id, total
+FROM orders
+WHERE customer_id = 4711;
+```
+
+This is called **declarative**. The database picks the way. And if someone adds an index tomorrow, the same query gets faster without any change to your code.
+
+SQL commands come in groups. You may be asked for the names:
+
+| Group | For | Examples |
+|---|---|---|
+| DDL (definition) | The structure | CREATE, ALTER, DROP, TRUNCATE |
+| DML (manipulation) | The data | INSERT, UPDATE, DELETE, SELECT |
+| DCL (control) | Rights | GRANT, REVOKE |
+| TCL (transactions) | All or nothing | COMMIT, ROLLBACK, SAVEPOINT |
+
+Some books put SELECT in a group of its own, DQL.
+
+## The parts inside
+
+<Layers items={[
+  ['Connections', 'Log in, check rights, one session per connection', 'you'],
+  ['Parser and planner', 'Understand the SQL and find a good way (lesson 6)', 'dns'],
+  ['Executor', 'Carries out the plan step by step', 'dns'],
+  ['Transactions, locks and the log', 'Keep people apart, survive crashes (lessons 7 to 10)', 'lock'],
+  ['Storage', 'Pages, tables and indexes on disk (lessons 4 and 5)', 'srv'],
+]} cap="Read it from the outside in: each layer relies on the one inside it." />
+
+## Three views of the same data
+
+Textbooks describe three levels. The point is that you can change one without breaking the others.
+
+<Grid items={[
+  ['External', 'you', ['What each user or app sees', 'For example a view without the salary column']],
+  ['Logical', 'dns', ['Tables, columns, relationships', 'What you design']],
+  ['Physical', 'srv', ['Files, pages, indexes', 'How it really lies on disk']],
+]} />
+
+Adding an index changes the physical level, and no query has to be rewritten. This is called **physical data independence**. Being able to change tables while a view keeps apps working is **logical data independence**, which is harder to get.
+
+Two more words: the **schema** is the structure, like the form. The **instance** is the data in it right now, like the form filled in.
+
+## Transactions or analysis?
+
+Databases get two very different kinds of work.
+
+<Grid items={[
+  ['OLTP', 'you', ['Online transaction processing', 'Many small reads and writes', '“Save this order”', 'PostgreSQL, MySQL, Oracle']],
+  ['OLAP', 'dns', ['Online analytical processing', 'Few, huge reads', '“Turnover by city over three years”', 'Snowflake, BigQuery, ClickHouse']],
+]} />
+
+They need different ways of storing data, as you’ll see in lesson 4. So companies often copy data from the first kind to the second.
+
+<Note>
+**SQL or NoSQL?** It’s the wrong first question. Ask how the data is connected, how it’s read, and what has to be correct at all times. Lesson 12 comes back to this with everything you’ll know by then.
+</Note>
+
+## See it yourself
+
+PostgreSQL is free, and this course uses it for most examples.
+
+```
+docker run -d --name pg -p 5432:5432 \
+  -e POSTGRES_PASSWORD=test postgres
+
+docker exec -it pg psql -U postgres
+```
+
+```sql
+CREATE TABLE orders (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id int NOT NULL,
+  total       numeric(10,2) NOT NULL
+);
+INSERT INTO orders (customer_id, total)
+VALUES (4711, 25.00), (12, 9.90);
+
+SELECT * FROM orders WHERE customer_id = 4711;
+```
+
+## Say it in an interview
+
+<Say>
+“A DBMS stores data and solves what plain files can’t: many users at once, all-or-nothing changes, recovery after a crash, fast lookups, rules about valid data, and access rights.
+
+With SQL I describe what I want. The database parses it, the planner picks the cheapest plan using statistics, and the executor runs it, reading pages from memory or disk. Because the logical structure is separate from physical storage, I can add an index without changing any query.”
+</Say>
+
+## Check yourself
+
+<Q q="What’s the difference between a database and a DBMS?">The database is the data itself. The DBMS is the software that stores, protects and queries it.</Q>
+<Q q="Why is SQL called declarative?">You describe the result you want. The database decides how to get it.</Q>
+<Q q="What does physical data independence mean?">You can change how data is stored, for example by adding an index, without changing queries or tables.</Q>
+<Q q="Schema or instance: which one changes when a customer places an order?">The instance, which is the current data. The schema is the structure and stays the same.</Q>
+<Q q="Is “turnover per month for the last five years” OLTP or OLAP?">OLAP. It reads a lot of rows to produce a small summary.</Q>

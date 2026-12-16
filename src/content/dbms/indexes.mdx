@@ -1,0 +1,175 @@
+---
+n: 5
+title: Indexes
+short: The B+ tree, and why order matters
+part: Inside the engine
+minutes: 30
+intro: With the right index, finding one row in a million takes a few page reads. Without it, thousands. Here’s the structure that makes it possible, with real measurements.
+sources:
+  - ['PostgreSQL: B-tree indexes', 'https://www.postgresql.org/docs/current/btree.html']
+  - ['PostgreSQL: multicolumn indexes', 'https://www.postgresql.org/docs/current/indexes-multicolumn.html']
+  - ['PostgreSQL: index-only scans', 'https://www.postgresql.org/docs/current/indexes-index-only-scans.html']
+  - ['PostgreSQL: index types', 'https://www.postgresql.org/docs/current/indexes-types.html']
+  - ['MySQL: clustered and secondary indexes', 'https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html']
+---
+
+<Walk label="Finding 42 in a B+ tree" h={270}
+  nodes={{ r: [180, 44, 'Root', 'table', 'dns'], a: [70, 134, '1 to 30', 'table', 'dns'], b: [290, 134, '31 to 60', 'table', 'dns'], l: [290, 224, 'Leaf', 'file', 'srv'] }}
+  wires={['r-a', 'r-b', 'b-l']}
+  steps={[
+    { title: 'You’re looking for 42', text: 'The index is a tree of pages. It always starts at the top, the root.', on: ['r'], say: [[290, 44, 'where’s 42?', 'you']] },
+    { title: 'The root shows the way', text: 'It holds no rows, just signposts: up to 30 to the left, above that to the right.', on: ['r', 'b'], wires: ['r-b'], tone: 'dns', say: [[280, 44, '42 > 30: right', 'dns']] },
+    { title: 'One level down', text: 'Again only signposts, but finer ones. Each step throws away most of the data.', on: ['b', 'l'], wires: ['b-l'], tone: 'dns', say: [[170, 180, '41 to 50, go down', 'dns']] },
+    { title: 'The leaf has the answer', text: 'Leaves are the bottom level. Here are all the values in order, each with the address of its row.', on: ['l'], say: [[170, 224, '42 → page 812, slot 3', 'srv']] },
+    { title: 'A range is easy too', text: 'Leaves are linked to their neighbours. For “42 to 60”, find 42 and simply walk on.', on: ['l'], say: [[170, 224, '42, 43, 44 …', 'srv']] },
+  ]} />
+
+This is a **B+ tree**, the standard index in practically all relational databases. (PostgreSQL calls it btree.)
+
+## Does it matter? A measurement
+
+A table with one million orders. We want the 20 orders of customer 4711.
+
+<Bars unit="pages" rows={[
+  ['Without an index: read everything', [['7353', 7353, 'bad']]],
+  ['With an index on customer_id', [['', 23, 'srv']]],
+]} cap="Measured on PostgreSQL 16: 50 ms against 0.08 ms, with everything already in memory. The 23 pages are 3 for the index and 20 for the rows." />
+
+## Why it’s so flat
+
+A page has room for hundreds of entries. So the tree grows in width, hardly in height. With 300 entries per page:
+
+| Levels | Can hold |
+|---|---|
+| 1 | 300 |
+| 2 | 90,000 |
+| 3 | 27 million |
+| 4 | 8.1 billion |
+
+So even huge tables need only three or four steps. Our million-row table had three levels. And the upper levels are nearly always in memory.
+
+All leaves are at the same depth: the tree is **balanced**. When a page is full, it **splits** in two, and the parent gets a new signpost. The root may split as well, and that’s the only way the tree grows taller.
+
+### B tree or B+ tree?
+
+A popular question.
+
+| | B tree | B+ tree |
+|---|---|---|
+| Data (or pointers to it) | In all nodes | Only in the leaves |
+| Inner pages | Fewer keys fit | More keys fit, so it’s flatter |
+| Leaves linked | No | Yes |
+| Ranges | Up and down the tree | Walk along the leaves |
+
+**Why not a binary tree?** It has two children per node. A million entries would take about 20 levels, and possibly 20 page reads. **Why not a hash table?** It’s great for `=`, but it has no order. So no ranges, no sorting and no “starts with”.
+
+## Several columns: order matters
+
+An index on `(city, name)` is sorted like a phone book for the whole country: first by city, then by name within each city.
+
+<Grid items={[
+  ['Easy', 'srv', ['city = Pune', 'city = Pune and name = Asha', 'city = Pune, sorted by name']],
+  ['Hard', 'bad', ['name = Asha', 'You’d have to look into every city']],
+]} />
+
+This is the **leftmost prefix rule**: an index on (a, b, c) works well for a, for a and b, and for a, b and c.
+
+**The order to choose:** columns compared with `=` first, then the one with a range or the sorting. For “the five latest orders of a customer”, take `(customer_id, created_at)`. The database jumps to the customer and reads five entries. Nothing has to be sorted.
+
+A refinement: newer databases can sometimes skip through the first column’s values, if there are only a few different ones. PostgreSQL has this **skip scan** since version 18. It helps, but it’s no replacement for the right order.
+
+## Index only
+
+If the index contains everything the query needs, the table isn’t touched at all. This is an **index-only scan**, and the index is then called **covering**.
+
+```sql
+CREATE INDEX ON orders (customer_id) INCLUDE (total);
+
+SELECT sum(total) FROM orders
+WHERE customer_id = 4711;
+```
+
+In our test, this read 4 pages instead of 23. In PostgreSQL it works best on tables that aren’t changing much, because it also has to know whether a row is visible to you (lesson 9).
+
+## When an index isn’t used
+
+<Hops items={[
+  ['Too many rows match', '94% of our orders are “paid”. Reading the entire table is cheaper than jumping back and forth 940,000 times. The planner is right to ignore the index.', 'dns'],
+  ['A function around the column', 'WHERE lower(email) = … doesn’t match an index on email. Create one on lower(email), or rewrite the condition.', 'bad'],
+  ['LIKE ‘%asha’', 'With the beginning unknown, the order is useless.', 'bad'],
+  ['Different types', 'Comparing a text column with a number may force a conversion of each row.', 'bad'],
+  ['The table is tiny', 'One page is read faster than an index plus one page.', 'mid'],
+]} />
+
+The function case with dates, from the same test table:
+
+<Term lines={[
+  ['bad', "date_trunc('day', created_at) = '2026-03-01'"],
+  ['bad', '→ Seq Scan, estimated cost 22,366'],
+  '',
+  ['srv', "created_at >= '2026-03-01'"],
+  ['srv', "AND created_at < '2026-03-02'"],
+  ['srv', '→ Index Only Scan, estimated cost 121'],
+]} cap="Both ask for the same day. Leave the column bare, and the index can be used. Costs are the planner’s own units." />
+
+## Every index has a price
+
+Each insert must update every index. So do updates that touch an indexed column, and in PostgreSQL often other updates too.
+
+<Bars unit="seconds" rows={[
+  ['No index', [['', 0.4, 'srv']]],
+  ['Five indexes on random values', [['7.0', 7, 'bad']]],
+]} cap="Inserting 500,000 rows, measured once on PostgreSQL 16. Random values are a bad case, because entries land all over each index." />
+
+They also need disk space and memory. So delete indexes nobody uses. In PostgreSQL, `pg_stat_user_indexes` tells you how often each was used.
+
+## Other kinds
+
+| Kind | For |
+|---|---|
+| Hash | Only `=` |
+| GIN | Values with many parts: JSON, arrays, full-text search |
+| GiST | Maps, ranges, “nearest to” |
+| BRIN | Huge tables in natural order, such as logs by time. Tiny |
+| Bitmap (Oracle) | Columns with few values, in data warehouses |
+| Partial | Only some rows: `WHERE status = 'open'` |
+
+Two pairs of words from textbooks. A **dense** index has an entry for every row, a **sparse** one only for each page, which requires sorted data. A **clustered** index is the table itself in sorted order, as in InnoDB (lesson 4).
+
+<Note>
+**What should you index?** Primary keys get one automatically. Add foreign keys, then the columns in WHERE, JOIN and ORDER BY of your frequent and slow queries. Don’t index by feeling: measure with EXPLAIN, which is the next lesson.
+</Note>
+
+## See it yourself
+
+```sql
+CREATE TABLE orders AS
+SELECT g AS id, (random() * 50000)::int AS customer_id,
+       (random() * 500)::numeric(10,2) AS total
+FROM generate_series(1, 1000000) g;
+ANALYZE orders;
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM orders WHERE customer_id = 4711;
+
+CREATE INDEX ON orders (customer_id);
+-- now run the EXPLAIN again
+```
+
+Compare the buffers and the time.
+
+## Say it in an interview
+
+<Say>
+“An index is usually a B+ tree. Inner pages hold only keys, so hundreds fit on a page and the tree stays three or four levels deep, even with many millions of rows. The leaves hold all keys in order with pointers to the rows, and they’re linked, so equality, ranges and sorting are all fast.
+
+For composite indexes the leftmost columns matter: equality columns first, then the range or sort column. A covering index avoids the table altogether. Indexes cost write speed and space, and the planner skips them if too many rows match or if there’s a function around the column.”
+</Say>
+
+## Check yourself
+
+<Q q="Why do databases prefer B+ trees to binary trees?">A page holds hundreds of keys, so the tree has three or four levels, not twenty. Each level may cost a page read.</Q>
+<Q q="Index on (a, b). Which queries can use it well: a = 1, b = 2, or a = 1 ORDER BY b?">The first and the third. For b = 2 alone, matching entries are scattered over all values of a.</Q>
+<Q q="There’s an index on status, but the query for status = ‘paid’ scans the table. Is that a bug?">No. If most rows are paid, reading the table once is cheaper than jumping to nearly every page through the index.</Q>
+<Q q="Which index would you create for WHERE user_id = ? AND created_at > ? ORDER BY created_at?">(user_id, created_at). Equality first, then the column used for the range and the order.</Q>
+<Q q="Why not simply index every column?">Every write has to maintain every index. They also take up disk space and memory.</Q>

@@ -1,0 +1,156 @@
+---
+n: 7
+title: Transactions and ACID
+short: All of it, or none of it
+part: Many users at once
+minutes: 22
+intro: You send 500 rupees to a friend. Two things must happen, less for you and more for your friend. What if the power fails between the two? This lesson is about the promise that makes banking possible.
+sources:
+  - ['PostgreSQL: transactions', 'https://www.postgresql.org/docs/current/tutorial-transactions.html']
+  - ['PostgreSQL: SAVEPOINT', 'https://www.postgresql.org/docs/current/sql-savepoint.html']
+  - ['Härder, Reuter: Principles of Transaction-Oriented Database Recovery (1983)', 'https://doi.org/10.1145/289.291']
+  - ['Spring Framework: transaction management', 'https://docs.spring.io/spring-framework/reference/data-access/transaction.html']
+---
+
+<Walk label="A money transfer as one transaction" h={240}
+  nodes={{ a: [70, 120, 'Asha', 'db', 'you'], b: [290, 120, 'Ravi', 'db', 'srv'] }}
+  wires={['a-b']}
+  steps={[
+    { title: 'BEGIN', text: 'Asha has 1,000 and Ravi has 200. Together that’s 1,200, and it must stay 1,200.', on: ['a', 'b'], say: [[70, 50, '1,000', 'you'], [290, 50, '200', 'srv'], [180, 200, 'total 1,200', 'mid']] },
+    { title: 'Take 500 from Asha', text: 'For a moment, 500 is missing. Nobody else can see this in-between state.', on: ['a'], say: [[70, 50, '500', 'you'], [290, 50, '200', 'srv'], [180, 200, 'total 700', 'bad']] },
+    { title: 'Crash!', text: 'The server goes down. After the restart, the database finds an unfinished transaction and undoes it.', on: ['a', 'b'], off: ['a-b'], say: [[70, 50, '1,000', 'you'], [290, 50, '200', 'srv'], [180, 200, 'as if nothing happened', 'lock']] },
+    { title: 'Second try, with both steps', text: 'This time it also gives 500 to Ravi.', on: ['a', 'b'], wires: ['a-b'], tone: 'you', say: [[70, 50, '500', 'you'], [290, 50, '700', 'srv'], [180, 200, 'total 1,200', 'mid']] },
+    { title: 'COMMIT', text: 'Now it’s final. If the power fails a second later, the transfer is still there.', on: ['a', 'b'], wires: ['a-b'], tone: 'srv', say: [[70, 50, '500', 'you'], [290, 50, '700', 'srv'], [180, 200, 'guaranteed', 'srv']] },
+  ]} />
+
+A **transaction** is a group of steps that counts as one. It ends in one of two ways: **COMMIT** (all of it counts) or **ROLLBACK** (none of it does).
+
+```sql
+BEGIN;
+UPDATE accounts SET balance = balance - 500 WHERE id = 1;
+UPDATE accounts SET balance = balance + 500 WHERE id = 2;
+COMMIT;
+```
+
+## ACID
+
+Four promises, and the most common database question of all. Don’t just give the words. Say what each protects from, and how it’s done.
+
+<Hops items={[
+  ['Atomicity: all or nothing', 'Protects from half-finished work. Done with a log or with old row versions, so changes can be undone.', 'you'],
+  ['Consistency: the rules hold', 'A transaction takes the database from one valid state to another. Done with constraints, and with correct code of yours.', 'lock'],
+  ['Isolation: as if you were alone', 'Protects from others working at the same time. Done with locks and versions (lessons 8 and 9).', 'dns'],
+  ['Durability: committed is committed', 'Protects from crashes. Done by writing the log to disk before saying “done” (lesson 10).', 'srv'],
+]} />
+
+Two of these are often misunderstood:
+
+- **Consistency** is partly your job. The database checks the rules it knows. It doesn’t know that your transfer should give Ravi as much as it takes from Asha. (The C in the CAP theorem means something quite different, see lesson 11.)
+- **Isolation** is adjustable, and by default it’s **not** complete. That’s the subject of the next lesson.
+
+## What happens when a step fails
+
+Here’s a real session in PostgreSQL. Both accounts start with 100.
+
+<Term lines={[
+  ['you', 'BEGIN;'],
+  ['you', 'UPDATE acc SET bal = bal - 30 WHERE id = 1;'],
+  ['srv', 'UPDATE 1'],
+  ['you', 'UPDATE acc SET bal = 1/0 WHERE id = 2;'],
+  ['bad', 'ERROR: division by zero'],
+  ['you', 'SELECT 1;'],
+  ['bad', 'ERROR: current transaction is aborted,'],
+  ['bad', '       commands ignored until end of block'],
+  ['you', 'COMMIT;'],
+  ['dns', 'ROLLBACK'],
+  ['you', 'SELECT * FROM acc;'],
+  ['srv', '(1, 100), (2, 100)'],
+]} cap="Look at the answer to COMMIT: ROLLBACK. After an error, PostgreSQL gives up the whole transaction. MySQL, by contrast, usually undoes just the failed statement and lets you go on. So always handle the error and roll back." />
+
+If you want to survive an error inside a transaction, set a **savepoint** first:
+
+```sql
+BEGIN;
+INSERT INTO orders (customer_id) VALUES (1);
+SAVEPOINT before_coupon;
+INSERT INTO coupons_used (code) VALUES ('NEW10'); -- fails
+ROLLBACK TO before_coupon;  -- the order is still there
+COMMIT;
+```
+
+## The life of a transaction
+
+<Walk label="States of a transaction" h={250}
+  nodes={{ ac: [56, 70, 'Active', 'clock', 'you'], pc: [180, 70, 'All done', 'book', 'dns'], co: [304, 70, 'Committed', 'lock', 'srv'], ab: [180, 180, 'Aborted', 'box', 'bad'] }}
+  wires={['ac-pc', 'pc-co', 'pc-ab', 'ac-ab']}
+  steps={[
+    { title: 'Active', text: 'It’s reading and writing.', on: ['ac'] },
+    { title: 'Partially committed', text: 'The last statement has run, but the log isn’t safely on disk yet.', on: ['ac', 'pc'], wires: ['ac-pc'], tone: 'dns' },
+    { title: 'Committed', text: 'The log is on disk. Nothing can undo it now. To reverse it, you’d need a new transaction.', on: ['pc', 'co'], wires: ['pc-co'], tone: 'srv' },
+    { title: 'Or: failed, then aborted', text: 'An error, a deadlock, a crash or your ROLLBACK. All changes are undone, and you may try again.', on: ['ac', 'ab'], wires: ['ac-ab'], tone: 'bad' },
+  ]} cap="Textbooks list five states: active, partially committed, committed, failed and aborted." />
+
+## Keep them short
+
+An open transaction holds on to things: locks that others wait for, a database connection, and old row versions that can’t be cleaned up.
+
+<Grid items={[
+  ['Inside the transaction', 'srv', ['The reads and writes that belong together', 'Nothing else']],
+  ['Outside', 'bad', ['Calling a payment provider', 'Sending an email', 'Waiting for the user', 'Long calculations']],
+]} />
+
+A call to another system can’t be rolled back anyway. If the email has gone out, it has gone out. For “save the order and tell another service”, look at the outbox pattern: the message is saved in the same transaction and sent later.
+
+**Every statement is a transaction.** Without BEGIN, the database makes each statement its own small transaction. This is **autocommit**. So for a million inserts, put them in batches: each commit has to wait for the disk.
+
+## In Spring
+
+```java
+@Transactional
+public void transfer(long from, long to, BigDecimal amount) {
+  accounts.withdraw(from, amount);
+  accounts.deposit(to, amount);
+}
+```
+
+Spring opens the transaction before the method and commits after it. Three classic mistakes:
+
+- **Checked exceptions don’t roll back** by default, only runtime exceptions and errors do. Use `rollbackFor` if you need it.
+- **Calling it from the same class** (`this.transfer(…)`) goes past Spring’s proxy, and then there’s no transaction.
+- **Swallowing the exception** in a try/catch inside the method: Spring never hears of it and commits.
+
+<Note>
+**Don’t use float or double for money.** They can’t store 0.10 exactly. Use `numeric` in SQL and `BigDecimal` in Java, or count in the smallest unit, such as paise.
+</Note>
+
+## See it yourself
+
+```sql
+CREATE TABLE acc (id int PRIMARY KEY, bal int NOT NULL
+                  CHECK (bal >= 0));
+INSERT INTO acc VALUES (1, 100), (2, 100);
+
+BEGIN;
+UPDATE acc SET bal = bal + 500 WHERE id = 2;
+UPDATE acc SET bal = bal - 500 WHERE id = 1; -- fails
+COMMIT;
+SELECT * FROM acc;  -- still 100 and 100
+```
+
+Account 2 had already got its 500. The CHECK failed at the second step, and the first was undone as well.
+
+## Say it in an interview
+
+<Say>
+“A transaction groups steps so that they succeed or fail together. Atomicity means all or nothing, through undo information. Consistency means constraints hold before and after. Isolation means concurrent transactions don’t disturb each other, to a degree set by the isolation level. Durability means a committed change survives a crash, because the log reaches the disk before the commit is confirmed.
+
+I keep transactions short and never call external services inside one. In Spring I watch out for self-invocation and for checked exceptions, which don’t trigger a rollback by default.”
+</Say>
+
+## Check yourself
+
+<Q q="Explain ACID using a money transfer.">Atomic: both accounts change or neither. Consistent: no rule is broken, such as balance ≥ 0. Isolated: nobody sees the moment when the money is missing. Durable: once confirmed, it survives a crash.</Q>
+<Q q="Who’s responsible for the C in ACID?">Both. The database enforces the constraints you’ve declared. Rules it doesn’t know are up to your code.</Q>
+<Q q="Why is it a bad idea to call a payment API inside a transaction?">It may take seconds while locks and a connection are held. And if the transaction rolls back, the payment doesn’t.</Q>
+<Q q="In PostgreSQL, a statement fails in the middle of a transaction and you run COMMIT. What happens?">Everything is rolled back. After an error, the transaction can only be ended, unless you had set a savepoint.</Q>
+<Q q="Why are a million single inserts slower than one transaction with a million?">Each of them is its own transaction and has to wait until its log entry is safely on disk.</Q>

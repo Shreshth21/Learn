@@ -1,0 +1,172 @@
+---
+n: 6
+title: How a query runs
+short: Joins, plans, and reading EXPLAIN
+part: Inside the engine
+minutes: 30
+intro: You write one SQL statement. There may be hundreds of ways to carry it out, and the slowest can take a thousand times longer than the fastest. The planner chooses. This lesson shows how, and how to check its work.
+sources:
+  - ['PostgreSQL: using EXPLAIN', 'https://www.postgresql.org/docs/current/using-explain.html']
+  - ['PostgreSQL: statistics used by the planner', 'https://www.postgresql.org/docs/current/planner-stats.html']
+  - ['PostgreSQL: the planner', 'https://www.postgresql.org/docs/current/planner-optimizer.html']
+  - ['PostgreSQL: cost settings', 'https://www.postgresql.org/docs/current/runtime-config-query.html']
+---
+
+<Walk label="The planner comparing two plans" h={260}
+  nodes={{ q: [54, 120, 'Your SQL', 'chat', 'you'], p: [180, 120, 'Planner', 'brain', 'dns'], a: [306, 60, 'Plan A', 'table', 'mid'], b: [306, 180, 'Plan B', 'search', 'srv'] }}
+  wires={['q-p', 'p-a', 'p-b']}
+  steps={[
+    { title: 'A question arrives', text: '“Orders of customer 4711.” First the database checks the syntax, the names and your rights.', on: ['q', 'p'], wires: ['q-p'], tone: 'you' },
+    { title: 'How many rows will that be?', text: 'It looks at its statistics: a million orders, 50,000 customers. So about 20 rows for one customer.', on: ['p'], say: [[180, 50, 'about 21 rows', 'dns']] },
+    { title: 'Plan A: read the whole table', text: 'That’s 7,353 pages. The estimated cost is 19,853.', on: ['p', 'a'], wires: ['p-a'], tone: 'mid', say: [[180, 50, 'cost 19,853', 'bad']] },
+    { title: 'Plan B: use the index', text: 'A few index pages and about 21 table pages. The estimated cost is 85.', on: ['p', 'b'], wires: ['p-b'], tone: 'srv', say: [[180, 200, 'cost 85', 'srv']] },
+    { title: 'The cheaper one wins', text: 'All of this takes well under a millisecond. Then the plan is carried out.', on: ['p', 'b'], wires: ['p-b'], tone: 'srv', say: [[180, 200, 'plan B', 'srv']] },
+  ]} cap="Real numbers from PostgreSQL. A cost isn’t a time. It’s a score for comparing plans." />
+
+This is a **cost-based optimizer**. It stands and falls with one thing: how well it guesses the number of rows.
+
+## The steps of a query
+
+<Hops items={[
+  ['Parse', 'Is it valid SQL? Do these tables and columns exist? May you read them?', 'you'],
+  ['Rewrite', 'Replace views by their definitions.', 'dns'],
+  ['Plan', 'Try orders, methods and indexes, estimate the costs, and take the cheapest.', 'dns'],
+  ['Execute', 'Run the plan. Rows flow from the bottom of the plan to the top.', 'srv'],
+]} />
+
+## Getting rows out of one table
+
+| Method | What it does | Good when |
+|---|---|---|
+| Sequential scan | Reads all pages in order | You need a large part of the table |
+| Index scan | Index, then row, one by one | Few rows, or sorted output |
+| Bitmap scan | First collects all addresses, then reads each page once, in order | In between |
+| Index-only scan | Only reads the index | The index covers the query |
+
+A sequential scan isn’t bad in itself. It’s right for small tables and for big results.
+
+## Three ways to join
+
+This is a favourite question. Say you’re joining customers and orders.
+
+### Nested loop
+
+For each row on the left, look for the partners on the right.
+
+<Term lines={[
+  ['you', 'for each customer c:'],
+  ['srv', '    find orders with customer_id = c.id'],
+]} cap="With an index on the right side and few rows on the left, it’s unbeatable. Without an index, it’s a disaster: 50,000 × 1,000,000 comparisons." />
+
+### Hash join
+
+<Walk label="A hash join" h={240}
+  nodes={{ c: [54, 110, 'customers', 'table', 'you'], h: [180, 110, 'Hash table', 'ram', 'dns'], o: [306, 110, 'orders', 'table', 'srv'] }}
+  wires={['c-h', 'h-o']}
+  steps={[
+    { title: 'Read the smaller table', text: 'Put every customer into a hash table in memory, with the id as the key.', on: ['c', 'h'], wires: ['c-h'], tone: 'you', say: [[180, 40, '50,000 customers', 'you']] },
+    { title: 'Go through the larger one', text: 'For each order, look up the customer. That’s a single step.', on: ['h', 'o'], wires: ['h-o'], tone: 'srv', say: [[244, 40, 'customer 4711?', 'srv']] },
+    { title: 'Each table is read once', text: 'No index needed. Very good for large amounts, as long as the hash table fits into memory.', on: ['c', 'h', 'o'], wires: ['c-h', 'h-o'], tone: 'srv', say: [[180, 40, '1,000,000 matches', 'srv']] },
+  ]} cap="It only works for equality, since a hash knows nothing of “greater than”." />
+
+### Merge join
+
+Both sides are sorted by the join column. Then you walk through both at the same time, like closing a zip. It’s great if they’re already sorted, for example by an index.
+
+### Which one wins?
+
+| | Nested loop | Hash join | Merge join |
+|---|---|---|---|
+| Needs | Index on the inner side | Memory | Sorted inputs |
+| Conditions | Any | Only = | = (in most databases) |
+| Best for | Few rows | Large, unsorted | Large, already sorted |
+
+For **one** customer, PostgreSQL chose a nested loop and needed 0.05 ms. For **all** customers with a million orders, it chose a hash join.
+
+The order also matters. With three tables, you can join A with B first, or B with C. With ten tables there are millions of orders. So beyond a certain number, the planner stops trying everything.
+
+## Reading EXPLAIN
+
+`EXPLAIN` shows the plan. `EXPLAIN ANALYZE` also **runs** the query and shows what really happened. (So be careful with DELETE: wrap it in BEGIN and ROLLBACK.)
+
+<Term lines={[
+  ['you', 'Nested Loop (cost=0.71..13.31 rows=21)'],
+  ['you', '  (actual time=0.027..0.034 rows=20)'],
+  ['dns', '  → Index Scan using customers_pkey'],
+  ['dns', '      Index Cond: (id = 4711)'],
+  ['dns', '      (actual time=0.017..0.017 rows=1)'],
+  ['srv', '  → Index Only Scan using orders_cov'],
+  ['srv', '      Index Cond: (customer_id = 4711)'],
+  ['srv', '    (actual time=0.007..0.010 rows=20)'],
+  'Execution Time: 0.048 ms',
+]} cap="Slightly shortened output. Read from the inside out: the most indented steps come first and pass rows up." />
+
+What to look for, in this order:
+
+<Hops items={[
+  ['Estimated and actual rows', 'rows=21 and rows=20 is excellent. If it says 10 and 100,000, the planner was led astray. That’s a very common cause of a bad plan.', 'bad'],
+  ['The step that takes the time', 'Times include the steps below. Subtract them. And multiply by “loops”.', 'dns'],
+  ['Rows Removed by Filter', 'Read 1,000,000 and kept 20? An index is missing.', 'dns'],
+  ['Sort Method: external merge', 'The sort didn’t fit into memory and used the disk.', 'dns'],
+  ['Buffers', 'How many pages were touched. More stable than the time.', 'srv'],
+]} />
+
+## When the guess is wrong
+
+The database takes samples: how many different values, which are the most frequent, how they’re spread. This is refreshed automatically, but after a big import you should run `ANALYZE` yourself.
+
+There’s a classic blind spot. The planner assumes that columns have nothing to do with each other. Take cars: 10% are from Tata, 10% are the model Nexon. How many are both?
+
+<Bars unit="rows" rows={[
+  ['What the planner guesses: 10% of 10%', [['', 1019, 'bad']]],
+  ['In reality: every Nexon is a Tata', [['10000', 10000, 'srv']]],
+  ['After telling it they’re related', [['10293', 10293, 'dns']]],
+]} cap="Measured with 100,000 cars. CREATE STATISTICS … (dependencies) tells PostgreSQL that two columns belong together." />
+
+## Making a query faster
+
+1. **Measure.** `EXPLAIN (ANALYZE, BUFFERS)`, with realistic data. A hundred test rows show nothing.
+2. **Are the estimates off?** Run ANALYZE or add statistics.
+3. **Is an index missing?** Or is it there, but a function on the column blocks it?
+4. **Are you asking for too much?** Name the columns, add a LIMIT, filter early.
+5. **Is it the app?** 101 tiny queries in a loop (the N+1 problem) are slow, even if each takes 1 ms. One join does it.
+6. **Only then** think about caching, copies or a bigger machine.
+
+<Note>
+**Deep paging is slow.** `OFFSET 100000 LIMIT 20` reads 100,020 rows and throws most away. Remember the last row instead: `WHERE id > 100000 ORDER BY id LIMIT 20`. This is called **keyset pagination**. On our million rows, it took 0.05 ms where OFFSET took 35 ms.
+</Note>
+
+## See it yourself
+
+Use the orders table from the last lesson:
+
+```sql
+CREATE TABLE customers AS
+SELECT g AS id, 'Customer ' || g AS name
+FROM generate_series(0, 50000) g;
+ANALYZE customers;
+
+EXPLAIN ANALYZE SELECT c.name, o.total
+FROM customers c JOIN orders o ON o.customer_id = c.id
+WHERE c.id = 4711;
+
+-- now for everyone: watch the join method change
+EXPLAIN ANALYZE SELECT count(*)
+FROM customers c JOIN orders o ON o.customer_id = c.id;
+```
+
+## Say it in an interview
+
+<Say>
+“The database parses the query, and a cost-based optimizer compares plans using statistics about the data. It chooses how to read each table, the join order and the join method: nested loop for few rows with an index, hash join for large unsorted inputs, merge join if both sides are sorted.
+
+For a slow query I run EXPLAIN ANALYZE with buffers. I compare estimated with actual rows first, then look for the step that takes the most time, and for many rows removed by a filter. Typical fixes are an index, fresh statistics, a rewritten condition, or getting rid of an N+1 pattern in the app.”
+</Say>
+
+## Check yourself
+
+<Q q="When is a sequential scan the right choice?">If a large part of the table is needed, or if the table is small. Jumping through an index would cost more.</Q>
+<Q q="Explain a hash join in two sentences.">Build a hash table from the smaller input, with the join column as the key. Then go through the larger one and look up each row.</Q>
+<Q q="What’s the difference between EXPLAIN and EXPLAIN ANALYZE?">EXPLAIN only shows the plan with estimates. EXPLAIN ANALYZE runs the query and adds real times and row counts.</Q>
+<Q q="EXPLAIN estimates 10 rows, but 500,000 come back. Why does that matter, and what do you do?">The planner may have chosen a nested loop that’s terrible for that many rows. Refresh the statistics with ANALYZE, and think about extended statistics if columns are related.</Q>
+<Q q="Why is OFFSET slow on later pages?">All skipped rows still have to be read. Remember the last key and continue from there.</Q>

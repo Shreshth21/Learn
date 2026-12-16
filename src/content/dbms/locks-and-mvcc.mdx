@@ -1,0 +1,175 @@
+---
+n: 9
+title: Locks and MVCC
+short: How isolation is built
+part: Many users at once
+minutes: 28
+intro: The last lesson was about what can go wrong. This one opens the engine and shows how databases prevent it. One way is to make people wait. The other is to keep old versions, so nobody has to.
+sources:
+  - ['PostgreSQL: concurrency control', 'https://www.postgresql.org/docs/current/mvcc.html']
+  - ['PostgreSQL: explicit locking and deadlocks', 'https://www.postgresql.org/docs/current/explicit-locking.html']
+  - ['PostgreSQL: routine vacuuming', 'https://www.postgresql.org/docs/current/routine-vacuuming.html']
+  - ['CMU 15-445: two-phase locking', 'https://15445.courses.cs.cmu.edu/fall2025/notes/18-twophaselocking.pdf']
+  - ['MySQL: InnoDB locking', 'https://dev.mysql.com/doc/refman/8.4/en/innodb-locking.html']
+---
+
+<Walk label="Two versions of the same row" h={260}
+  nodes={{ a: [56, 60, 'Asha writes', 'laptop', 'you'], v1: [180, 60, 'Old version', 'file', 'srv'], v2: [180, 180, 'New version', 'file', 'you'], b: [304, 60, 'Ravi reads', 'laptop', 'dns'] }}
+  wires={['a-v2', 'v1-b', 'v2-b']}
+  steps={[
+    { title: 'A row with the value 100', text: 'There’s one version of it.', on: ['v1'], say: [[180, 120, '100', 'srv']] },
+    { title: 'Asha changes it to 50', text: 'The database doesn’t overwrite it. It writes a second version next to it.', on: ['a', 'v1', 'v2'], wires: ['a-v2'], tone: 'you', say: [[250, 180, '50', 'you'], [180, 120, '100', 'srv']] },
+    { title: 'Ravi reads at the same time', text: 'Asha hasn’t committed, so Ravi gets the old version. He doesn’t wait for a moment.', on: ['v1', 'b'], wires: ['v1-b'], tone: 'dns', say: [[304, 120, '100', 'dns']] },
+    { title: 'Asha commits', text: 'From now on, new queries see the new version.', on: ['v2', 'b'], wires: ['v2-b'], tone: 'srv', say: [[304, 130, '50', 'srv']] },
+    { title: 'The old one is rubbish', text: 'As soon as no running transaction can need it any more, it may be cleaned up.', on: ['v1'], say: [[180, 120, 'can go', 'mid']] },
+  ]} cap="Readers don’t block writers, and writers don’t block readers." />
+
+This is **MVCC**: multi-version concurrency control. PostgreSQL, MySQL’s InnoDB and Oracle all work with it.
+
+But two **writers** on the same row still have to queue. That needs locks.
+
+## Locks
+
+<Grid items={[
+  ['Shared (S)', 'srv', ['“I’m reading, please don’t change it”', 'Many can hold it at once', 'SELECT … FOR SHARE']],
+  ['Exclusive (X)', 'lock', ['“I’m changing it”', 'Only one, and no shared ones beside it', 'UPDATE, DELETE, SELECT … FOR UPDATE']],
+]} />
+
+| | S is held | X is held |
+|---|---|---|
+| You want S | Yes | Wait |
+| You want X | Wait | Wait |
+
+### How much gets locked?
+
+A lock on a row lets many work at once. A lock on the table is simple, but stops everyone. Databases normally lock rows.
+
+How does someone who wants the whole table know that a row in it is locked? Without checking a million rows? Through **intention locks**: whoever locks a row first puts up a sign on the table, “I’ve locked something in here”. One look at the table is enough.
+
+InnoDB also has **gap locks**: they lock the space between two index entries, so that nobody can insert there. Together with the lock on the row itself, this is a **next-key lock**. That’s how it stops phantoms in locking reads.
+
+## Two-phase locking
+
+Taking locks isn’t enough. It also matters when you let go. If you release one and then take another, someone can slip in between.
+
+**Two-phase locking** (2PL) is the rule: first only take locks, then only release them. Never take a new one after releasing one.
+
+<Walk label="The two phases of locking" h={240}
+  nodes={{ g: [70, 120, 'Growing', 'lock', 'lock'], s: [290, 120, 'Shrinking', 'door', 'dns'] }}
+  wires={['g-s']}
+  steps={[
+    { title: 'Phase 1: growing', text: 'You take one lock after another, whenever you need one. You let go of none.', on: ['g'], say: [[70, 50, 'A', 'lock'], [110, 50, 'B', 'lock'], [150, 50, 'C', 'lock']] },
+    { title: 'Phase 2: shrinking', text: 'As soon as you’ve released the first, you may not take any more.', on: ['s'], say: [[250, 50, 'A', 'mid'], [290, 50, 'B', 'mid']] },
+    { title: 'What you gain', text: 'The result is always serializable: the same as if transactions had run one after the other.', on: ['g', 's'], wires: ['g-s'], tone: 'srv', say: [[180, 50, 'serializable', 'srv']] },
+    { title: 'In practice: release at the end', text: 'If you release early and then roll back, others may have already read your values. So real systems hold locks until COMMIT.', on: ['g'], say: [[180, 50, 'all held until COMMIT', 'lock']] },
+  ]} />
+
+| Variant | Holds until the end | Gains |
+|---|---|---|
+| Basic 2PL | Nothing in particular | Serializable, but a rollback may force others to roll back too (cascading) |
+| Strict 2PL | Exclusive locks | No cascading rollbacks |
+| Rigorous (strong strict) | All locks | Simplest to reason about |
+
+None of them prevents deadlocks.
+
+## Deadlocks
+
+Two transactions each hold what the other one needs. (The four conditions are in the Operating systems course, lesson 6.)
+
+<Term lines={[
+  ['you', 'A: UPDATE acc … WHERE id = 1   ok'],
+  ['dns', 'B: UPDATE acc … WHERE id = 2   ok'],
+  ['you', 'A: UPDATE acc … WHERE id = 2   waits'],
+  ['dns', 'B: UPDATE acc … WHERE id = 1   waits'],
+  '---',
+  ['bad', 'ERROR 40P01: deadlock detected'],
+  ['srv', 'B: UPDATE 1'],
+]} cap="A real run on PostgreSQL. After one second (deadlock_timeout), it looked for a circle, found one, and cancelled A. B could go on." />
+
+Databases handle it in different ways:
+
+- **Detect:** look for a circle in the **wait-for graph** (who’s waiting for whom) and cancel one. That’s what PostgreSQL and InnoDB do.
+- **Timeout:** give up after waiting for a while.
+- **Prevent by age:** every transaction has a start time.
+  - *Wait-die:* an older one may wait for a younger one. A younger one that would have to wait is rolled back (it “dies”).
+  - *Wound-wait:* an older one throws the younger one out. A younger one may wait.
+
+  In both, the older one wins in the end. So nobody starves, as long as a restarted transaction keeps its old time.
+
+**Your part:** change rows in a fixed order, keep transactions short, and retry after a deadlock.
+
+## MVCC in PostgreSQL, up close
+
+Every row version carries two hidden numbers: `xmin`, the transaction that created it, and `xmax`, the one that replaced or deleted it.
+
+<Term lines={[
+  ['you', "INSERT … (1, 'old')     tx 833"],
+  ['you', "UPDATE … SET v = 'new'  tx 834"],
+  '',
+  'slot  xmin  xmax  next',
+  ['mid', '1     833   834   → slot 2   old'],
+  ['srv', '2     834   0                current'],
+]} cap="What’s really on the page (tx = transaction). A DELETE also removes nothing at first. It only sets xmax." />
+
+When you read, your **snapshot** decides for each version: was its creator committed when I started? And was it not yet replaced? Then you see it.
+
+<Grid items={[
+  ['PostgreSQL', 'you', ['Old versions stay in the table', 'A cleaner, VACUUM, removes them later', 'Rolling back is instant']],
+  ['InnoDB, Oracle', 'dns', ['The row is changed in place', 'The old values go into an undo log', 'Readers rebuild the old version from it']],
+]} />
+
+### Vacuum and bloat
+
+Old versions take up space. We updated all 100,000 rows of a table once:
+
+<Bars unit="MB" rows={[
+  ['Before', [['3.6', 3.6, 'srv']]],
+  ['After updating every row', [['3.6 live', 3.6, 'srv'], ['3.6 dead', 3.6, 'bad']]],
+  ['After VACUUM', [['3.6 live', 3.6, 'srv'], ['3.6 free', 3.6, 'mid']]],
+]} cap="Measured on PostgreSQL 16. VACUUM makes the space reusable, but the file usually stays the same size. The next update fitted into the free space." />
+
+PostgreSQL does this by itself (**autovacuum**). Trouble comes from **long-running transactions**: as long as one is open, nothing it might still see can be removed. One forgotten `BEGIN` in someone’s window can make a busy table grow for hours. That’s called **bloat**.
+
+`VACUUM FULL` really shrinks the file, but locks the table completely while it works.
+
+<Note>
+**Changing a table can block everyone.** ALTER TABLE needs the strongest lock. If it has to wait behind one long query, all newer queries queue up behind it. So set `lock_timeout` before migrations, and build indexes with `CREATE INDEX CONCURRENTLY`.
+</Note>
+
+## See it yourself
+
+```sql
+-- watch versions being made
+CREATE TABLE v (id int, val text);
+INSERT INTO v VALUES (1, 'old');
+SELECT xmin, xmax, ctid, * FROM v;
+UPDATE v SET val = 'new';
+SELECT xmin, xmax, ctid, * FROM v;  -- a new address
+
+-- who’s waiting for whom?
+SELECT pid, pg_blocking_pids(pid), state, query
+FROM pg_stat_activity
+WHERE cardinality(pg_blocking_pids(pid)) > 0;
+
+-- the oldest open transactions
+SELECT pid, now() - xact_start AS open_for, query
+FROM pg_stat_activity
+WHERE xact_start IS NOT NULL ORDER BY 2 DESC;
+```
+
+## Say it in an interview
+
+<Say>
+“There are two approaches. With locking, readers take shared and writers take exclusive locks, and two-phase locking guarantees serializability: take all locks before releasing any, and in practice hold them until commit. With MVCC, an update creates a new version, and each reader sees the version that fits its snapshot. So readers and writers don’t block each other, only two writers on the same row do.
+
+In PostgreSQL the old versions live in the table until VACUUM removes them, so long transactions cause bloat. InnoDB keeps them in the undo log. Deadlocks are detected through a wait-for graph, and one transaction is cancelled, so the app should lock in a fixed order and retry.”
+</Say>
+
+## Check yourself
+
+<Q q="With MVCC, does a SELECT wait for an UPDATE of the same row that hasn’t been committed?">No. It reads the last committed version. Only a second writer has to wait.</Q>
+<Q q="What does two-phase locking demand?">Once a transaction has released a lock, it may not take any new ones.</Q>
+<Q q="Does two-phase locking prevent deadlocks?">No. Two transactions can still each hold a lock the other needs. They have to be detected or prevented separately.</Q>
+<Q q="You delete half of a large PostgreSQL table, and the file doesn’t get smaller. Why?">The rows are only marked as deleted. VACUUM makes the space available for new rows, but normally doesn’t give it back to the system.</Q>
+<Q q="Why is a transaction that’s been open for hours harmful, even if it does nothing?">Old versions it might still need can’t be cleaned up, so tables and indexes grow. It may also be holding locks.</Q>
+<Q q="What are intention locks for?">They show at table level that rows inside are locked. So a request for the whole table needs only one check.</Q>

@@ -1,5 +1,5 @@
 /** The courses on the site. Lessons live in src/content/<id>/. */
-export const COURSE_IDS = ['networks', 'os', 'ai'] as const
+export const COURSE_IDS = ['networks', 'os', 'dbms', 'ai'] as const
 export type CourseId = (typeof COURSE_IDS)[number]
 export interface Course { name: string; title: string; /** One line for the home page. */ about: string; lede: string; /** Suggested searches. */ tries: string[] }
 
@@ -17,6 +17,13 @@ export const COURSES: Record<CourseId, Course> = {
     about: 'What happens under your code',
     lede: 'Ten lessons, in order, on what happens under your code. Each one starts with a picture and ends with how to say it in an interview. You don’t need to know anything first.',
     tries: ['deadlock', 'page fault', 'virtual threads', 'epoll', 'OOM'],
+  },
+  dbms: {
+    name: 'Databases',
+    title: 'Databases (DBMS), from zero',
+    about: 'How a database stores, finds and protects your data',
+    lede: 'Twelve lessons, in order, from tables and keys to what happens inside the engine. Each one starts with a picture and ends with how to say it in an interview. You don’t need to know anything first.',
+    tries: ['BCNF', 'B+ tree', 'write skew', 'WAL', 'sharding'],
   },
   ai: {
     name: 'AI',

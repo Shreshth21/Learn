@@ -6,6 +6,6 @@ const { lines, cap } = Astro.props
 ---
 <figure class="fig"><div class="w mono">{lines.map((l) => l === '---' ? <hr /> : Array.isArray(l) ? <div class={l[0]}>{l[1]}</div> : <div>{l || ' '}</div>)}</div>{cap && <figcaption class="cap">{cap}</figcaption>}</figure>
 <style>
-  .w { font: 400 13.5px/1.7 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .w { font: 400 13.5px/1.7 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; font-variant-ligatures: none; font-feature-settings: 'calt' 0; }
   hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 </style>

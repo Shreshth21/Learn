@@ -1,0 +1,126 @@
+---
+n: 4
+title: How data lies on disk
+short: Pages, the buffer pool, heaps, rows and columns
+part: Inside the engine
+minutes: 24
+intro: To understand why a query is slow, you need a picture of where the rows are. It’s simpler than you’d think. Everything is made of pages.
+sources:
+  - ['PostgreSQL: page layout', 'https://www.postgresql.org/docs/current/storage-page-layout.html']
+  - ['PostgreSQL: TOAST, storing large values', 'https://www.postgresql.org/docs/current/storage-toast.html']
+  - ['PostgreSQL source: buffer manager', 'https://github.com/postgres/postgres/blob/master/src/backend/storage/buffer/README']
+  - ['MySQL: clustered and secondary indexes', 'https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html']
+---
+
+<Walk label="Reading one row means reading one page" h={240}
+  nodes={{ q: [54, 110, 'Query', 'search', 'you'], bp: [180, 110, 'Buffer pool', 'ram', 'dns'], d: [306, 110, 'Table file', 'disk', 'srv'] }}
+  wires={['q-bp', 'bp-d']}
+  steps={[
+    { title: 'You want one row', text: 'It’s about 60 bytes long and sits somewhere in a file of 57 MB.', on: ['q'], say: [[180, 40, 'row in page 812', 'you']] },
+    { title: 'Is the page in memory?', text: 'The database keeps its own cache of pages, the buffer pool. This page isn’t there yet.', on: ['q', 'bp'], wires: ['q-bp'], tone: 'you', say: [[180, 40, 'not here', 'mid']] },
+    { title: 'Fetch the whole page', text: 'It never reads just 60 bytes. It reads the full page: 8 KB in PostgreSQL, with about 136 of your rows in it.', on: ['bp', 'd'], wires: ['bp-d'], tone: 'srv', say: [[244, 40, 'page 812, 8 KB', 'srv']] },
+    { title: 'You get your row', text: 'And the page stays in memory. The neighbours are now free.', on: ['q', 'bp'], wires: ['q-bp'], tone: 'srv', say: [[180, 40, 'page 812 is here', 'dns']] },
+    { title: 'A change works the same way', text: 'The page is changed in memory and marked as dirty. It’s written to disk later, not right away.', on: ['bp'], say: [[180, 40, 'page 812, dirty', 'bad']] },
+  ]} cap="Numbers from a real table: one million orders, 57 MB, 7,353 pages." />
+
+**The cost of a query is mostly the number of pages it touches.** Keep that sentence in mind for the next two lessons.
+
+## Inside a page
+
+<Layers items={[
+  ['Page, 8 KB', 'InnoDB (MySQL) uses 16 KB by default', 'mid'],
+  ['Header', 'How much space is free, and up to which point the log covers this page', 'lock'],
+  ['List of pointers', 'Slot 1, slot 2, slot 3: where each row starts', 'dns'],
+  ['Free space', 'In the middle', 'mid'],
+  ['The rows', 'Filled from the end backwards', 'srv'],
+]} cap="In reality these lie one after the other. The design is called a slotted page." />
+
+Why the pointers? A row’s address is “page 812, slot 3”. The row can be moved around inside the page, for instance to tidy up, and the address stays valid. In PostgreSQL you can see it: every table has a hidden column `ctid`.
+
+Values that are too big for a page, such as long texts, are stored elsewhere in pieces. PostgreSQL calls that TOAST. So `SELECT *` on a table with large texts can be much slower than naming the columns you need.
+
+## The buffer pool
+
+Memory is limited, so some pages have to go. The database evicts pages that haven’t been used for a while. PostgreSQL uses the **clock** method, a cheap form of “least recently used” (Operating systems course, lesson 7).
+
+- If the page wasn’t changed, it’s simply dropped.
+- If it’s dirty, it must be written to disk first.
+
+The **hit ratio** says how often a page was already in memory. For a normal web application it should be very high.
+
+Why not leave all this to the operating system? Because the database knows more: that a big scan shouldn’t push out everything useful, and that a page must not be written before its log entry (lesson 10).
+
+## Two ways to store a table
+
+<Grid items={[
+  ['Heap', 'you', ['Rows go wherever there’s space', 'Every index points to the row’s address', 'PostgreSQL']],
+  ['Clustered index', 'srv', ['The table itself is sorted by primary key', 'Other indexes store the primary key and look it up', 'MySQL’s InnoDB']],
+]} />
+
+<Walk label="A lookup by email in InnoDB takes two steps" h={240}
+  nodes={{ e: [54, 110, 'Email index', 'search', 'dns'], p: [180, 110, 'Table by id', 'table', 'srv'], r: [306, 110, 'Row', 'file', 'srv'] }}
+  wires={['e-p', 'p-r']}
+  steps={[
+    { title: 'Search by email', text: 'In InnoDB, the index on email doesn’t know where the row is. It only knows the primary key.', on: ['e'], say: [[90, 40, 'asha@… → id 4711', 'dns']] },
+    { title: 'Search again, by id', text: 'With the id, it goes through the table itself, which is a tree sorted by id.', on: ['e', 'p'], wires: ['e-p'], tone: 'dns', say: [[180, 40, 'find id 4711', 'lock']] },
+    { title: 'There’s the row', text: 'The full row is stored right there in the tree.', on: ['p', 'r'], wires: ['p-r'], tone: 'srv', say: [[290, 40, 'the whole row', 'srv']] },
+  ]} cap="So in InnoDB: a search by primary key is the fastest, and a long primary key makes every other index bigger." />
+
+A clustered table is good at ranges by key, because neighbours lie next to each other. But there can be only one such order, so a table has at most one clustered index.
+
+## Rows or columns?
+
+<Grid items={[
+  ['Row store', 'you', ['A whole row lies together', 'Good for “show order 4711”', 'Good for saving one order', 'OLTP']],
+  ['Column store', 'dns', ['Each column lies together', 'Good for “sum of all totals”', 'Reads only the columns needed', 'Compresses very well', 'OLAP']],
+]} />
+
+Suppose a table has 50 columns of equal size, and you want the average of one.
+
+<Bars unit="% of the table read" rows={[
+  ['Row store', [['100', 100, 'bad']]],
+  ['Column store', [['', 2, 'srv']]],
+]} cap="One of 50 columns is 2%. With compression, it’s even less: a column with only four cities repeats itself a lot." />
+
+The other side: to insert one row, a column store has to touch 50 places. So it prefers large batches.
+
+<Note>
+**Why is random access slower than reading in order?** With a spinning disk, an arm has to move. An SSD has no arm, but still prefers large, steady reads. PostgreSQL’s planner assumes by default that a random page costs four times as much as the next one in line.
+</Note>
+
+## See it yourself
+
+```sql
+CREATE TABLE t AS
+SELECT g AS id, 'row ' || g AS name
+FROM generate_series(1, 100000) g;
+
+-- size on disk, and number of pages
+SELECT pg_size_pretty(pg_relation_size('t')),
+       pg_relation_size('t') / 8192 AS pages;
+
+-- the address of each row: (page, slot)
+SELECT ctid, * FROM t LIMIT 3;
+
+-- how many pages does this read?
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM t WHERE id = 500;
+```
+
+Look for “shared hit” (from memory) and “read” (from disk or the system’s cache).
+
+## Say it in an interview
+
+<Say>
+“A table is stored in fixed-size pages, 8 KB in PostgreSQL and 16 KB in InnoDB. The database always reads whole pages and caches them in the buffer pool. Changed pages are dirty and are written back later. So query cost is largely the number of pages touched.
+
+PostgreSQL stores rows in a heap, and indexes point to the row’s location. InnoDB clusters the table by primary key, so secondary indexes hold the primary key and need a second lookup. Row stores suit transactions. Column stores suit analytics, because they read only the needed columns and compress well.”
+</Say>
+
+## Check yourself
+
+<Q q="You need a single 60-byte row. How much does the database read?">At least one whole page, 8 KB in PostgreSQL, plus the index pages on the way there.</Q>
+<Q q="What is a dirty page?">A page that was changed in memory but hasn’t been written to its place on disk yet.</Q>
+<Q q="Why can a table have only one clustered index?">The rows themselves are stored in that order, and they can only be in one order at a time.</Q>
+<Q q="Why should an InnoDB primary key be short?">Every secondary index stores a copy of it for each row.</Q>
+<Q q="Why is SELECT * a bad habit on wide tables?">It fetches data you don’t need, including large values stored elsewhere, and it prevents answering from the index alone.</Q>
