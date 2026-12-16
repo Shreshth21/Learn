@@ -1,0 +1,188 @@
+---
+n: 8
+title: Isolation levels
+short: What goes wrong when two people work at once
+part: Many users at once
+minutes: 32
+intro: Two transactions at the same time can spoil each other’s work, even if both are correct. There’s a list of ways this goes wrong, and four levels of protection. Every case here was run on a real database.
+sources:
+  - ['PostgreSQL: transaction isolation', 'https://www.postgresql.org/docs/current/transaction-iso.html']
+  - ['MySQL: InnoDB isolation levels', 'https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html']
+  - ['Berenson et al.: A Critique of ANSI SQL Isolation Levels (1995)', 'https://arxiv.org/abs/cs/0701157']
+  - ['PostgreSQL wiki: serializable examples', 'https://wiki.postgresql.org/wiki/SSI']
+---
+
+<Walk label="A lost update" h={250}
+  nodes={{ a: [56, 120, 'Asha', 'laptop', 'you'], db: [180, 120, 'Balance', 'db', 'srv'], b: [304, 120, 'Ravi', 'laptop', 'dns'] }}
+  wires={['a-db', 'db-b']}
+  steps={[
+    { title: 'A shared account with 100', text: 'Asha wants to take 10, Ravi wants to take 20, at the same moment. In the end, 70 should be left.', on: ['a', 'db', 'b'], say: [[180, 50, '100', 'srv']] },
+    { title: 'Both read 100', text: 'Each app remembers the number and calculates by itself.', on: ['a', 'db', 'b'], wires: ['a-db', 'db-b'], tone: 'mid', say: [[180, 50, '100', 'srv'], [56, 190, '100 − 10 = 90', 'you'], [304, 190, '100 − 20 = 80', 'dns']] },
+    { title: 'Asha writes 90', text: 'And commits.', on: ['a', 'db'], wires: ['a-db'], tone: 'you', say: [[180, 50, '90', 'srv'], [304, 190, '100 − 20 = 80', 'dns']] },
+    { title: 'Ravi writes 80', text: 'He knows nothing of the 90. Asha’s withdrawal has vanished from the books.', on: ['db', 'b'], wires: ['db-b'], tone: 'bad', say: [[180, 50, '80, should be 70', 'bad']] },
+    { title: 'The easy cure', text: 'Let the database do the sum: SET bal = bal − 20. Then it waits for Asha, takes the new value, and gets 70.', on: ['db', 'b'], wires: ['db-b'], tone: 'srv', say: [[180, 50, '70', 'srv']] },
+  ]} cap="This happens at the default level of PostgreSQL, and no error appears." />
+
+## The things that go wrong
+
+### Dirty read
+
+You see something that **hasn’t been committed yet**, and may never be.
+
+<Seq actors={[['A', 'you'], ['Balance', 'srv'], ['B', 'dns']]} msgs={[
+  [0, 1, 'set to 0', 'not committed', 'you'],
+  [1, 2, '0', 'B reads it', 'bad'],
+  [0, 1, 'ROLLBACK', 'back to 100', 'you'],
+  { bar: 'B works with a 0 that never existed', tone: 'bad' },
+]} cap="PostgreSQL never allows this. Even if you ask for READ UNCOMMITTED, you get the last committed value." />
+
+### Non-repeatable read
+
+You read the same **row** twice and get different values, because someone changed it in between and committed.
+
+<Term lines={[
+  ['dns', 'B: SELECT bal WHERE id = 1   → 100'],
+  ['you', 'A: UPDATE … SET bal = 50; COMMIT'],
+  ['dns', 'B: SELECT bal WHERE id = 1   → 50'],
+]} />
+
+### Phantom read
+
+You run the same **search** twice, and new rows have appeared.
+
+<Term lines={[
+  ['dns', 'B: count(*) WHERE bal >= 100   → 2'],
+  ['you', 'A: INSERT … (3, 100); COMMIT'],
+  ['dns', 'B: count(*) WHERE bal >= 100   → 3'],
+]} cap="The difference: non-repeatable is about a row that changed, phantom is about rows that appeared or went away." />
+
+### Lost update
+
+The case from the top: two transactions read, calculate and write, and one change disappears.
+
+### Write skew
+
+The tricky one, and a great topic for an interview. Rule: at least one doctor must be on call.
+
+<Walk label="Write skew with two doctors" h={250}
+  nodes={{ a: [60, 120, 'Asha', 'phone', 'you'], db: [180, 120, 'On call', 'table', 'srv'], b: [300, 120, 'Ravi', 'phone', 'dns'] }}
+  wires={['a-db', 'db-b']}
+  steps={[
+    { title: 'Both are on call', text: 'Both feel ill and want to sign off at the same time.', on: ['a', 'db', 'b'], say: [[180, 50, 'Asha, Ravi', 'srv']] },
+    { title: 'Both check the rule', text: '“How many are on call?” Both see two. So each thinks it’s fine to leave.', on: ['a', 'db', 'b'], wires: ['a-db', 'db-b'], tone: 'mid', say: [[60, 190, '2, so I can go', 'you'], [300, 190, '2, so I can go', 'dns']] },
+    { title: 'Both sign off', text: 'Asha changes her row and Ravi his. Two different rows, so nobody gets in anyone’s way.', on: ['a', 'db', 'b'], wires: ['a-db', 'db-b'], tone: 'you', say: [[60, 190, 'Asha: off', 'you'], [300, 190, 'Ravi: off', 'dns']] },
+    { title: 'Nobody’s on call', text: 'Each was right by itself. Together they broke the rule.', on: ['db'], say: [[180, 50, 'nobody', 'bad']] },
+  ]} cap="In PostgreSQL, this happens even at REPEATABLE READ. At SERIALIZABLE, one of the two gets an error." />
+
+## The four levels
+
+Each level of the SQL standard forbids more. The price is more waiting, or more retries.
+
+| Level | Dirty read | Non-repeatable | Phantom |
+|---|---|---|---|
+| Read uncommitted | Possible | Possible | Possible |
+| Read committed | No | Possible | Possible |
+| Repeatable read | No | No | Possible |
+| Serializable | No | No | No |
+
+That’s the standard. Real databases often do better than they must:
+
+<Grid items={[
+  ['PostgreSQL', 'you', ['Default: read committed', 'Repeatable read has no phantoms either', 'Serializable checks for dangerous patterns and stops one transaction']],
+  ['MySQL (InnoDB)', 'dns', ['Default: repeatable read', 'Plain reads use one snapshot', 'Locking reads also lock the gaps between rows, so no one can insert there']],
+]} />
+
+Oracle and SQL Server use read committed by default.
+
+### What each feels like
+
+**Read committed:** each **statement** sees what’s committed when it starts. Two statements can see different things.
+
+**Repeatable read** in PostgreSQL: the entire **transaction** works with one photo, taken at its first query. This is **snapshot isolation**. And if you try to change a row that somebody else has changed since then:
+
+<Term lines={[
+  ['bad', 'ERROR 40001: could not serialize access'],
+  ['bad', '            due to concurrent update'],
+]} cap="So a lost update becomes an error. Start the whole transaction again." />
+
+**Serializable:** the result is the same as if all transactions had run one after the other, in some order. The strongest level, and easy to reason about. But your code must be ready to repeat.
+
+<Term lines={[
+  ['you', 'Asha: COMMIT → ok'],
+  ['dns', 'Ravi: COMMIT'],
+  ['bad', 'ERROR 40001: could not serialize access'],
+  ['bad', 'due to read/write dependencies'],
+  ['bad', 'among transactions'],
+]} cap="The two doctors, now at SERIALIZABLE. Ravi tries again, sees that only he is left, and stays." />
+
+## What to do in practice
+
+For most apps, the default is right, with special care in the few dangerous places.
+
+<Hops items={[
+  ['Let the database calculate', 'SET stock = stock − 1 WHERE id = 7 AND stock > 0. Then check whether a row was changed. One statement, no race.', 'srv'],
+  ['Lock the row first', 'SELECT … FOR UPDATE. Everyone else who wants to change it has to wait. Pessimistic locking.', 'lock'],
+  ['Check a version when saving', 'WHERE id = 7 AND version = 3. Zero rows changed? Someone was faster. Optimistic locking, @Version in JPA.', 'you'],
+  ['Use a constraint', 'UNIQUE (seat, show) makes a double booking impossible, at any level.', 'lock'],
+  ['Use SERIALIZABLE', 'For rules that span several rows, like the doctors. With automatic retries.', 'dns'],
+]} cap="Go through the list from the top. The first one that fits is usually the best." />
+
+**Optimistic or pessimistic?** If conflicts are rare, optimistic: nobody waits. If they’re common, pessimistic: otherwise most attempts fail and are repeated.
+
+<Note>
+**“Serializable” and “serial” aren’t the same.** Serial means one after another. Serializable means they may overlap, as long as the result equals that of some serial order.
+</Note>
+
+### A bit of theory: conflict serializability
+
+Two operations **conflict** if they come from different transactions, touch the same item, and at least one is a write. To test a schedule, draw a **precedence graph**: an arrow from A to B if an operation of A comes before a conflicting one of B.
+
+<Term lines={[
+  ['you', 'A reads x'],
+  ['dns', '              B reads x'],
+  ['you', 'A writes x'],
+  ['dns', '              B writes x'],
+  '---',
+  ['bad', 'A read x before B wrote it: A → B'],
+  ['bad', 'B read x before A wrote it: B → A'],
+  ['bad', 'A circle, so not serializable'],
+]} cap="It’s the lost update again. No circle means that the schedule is conflict serializable." />
+
+## See it yourself
+
+Open two psql windows, and use the `acc` table from the last lesson:
+
+```sql
+-- both windows
+BEGIN;
+SELECT bal FROM acc WHERE id = 1;
+
+-- window 1
+UPDATE acc SET bal = 90 WHERE id = 1;
+
+-- window 2: this waits for window 1
+UPDATE acc SET bal = 80 WHERE id = 1;
+
+-- window 1, and then window 2
+COMMIT;
+
+SELECT bal FROM acc WHERE id = 1; -- 80
+```
+
+Then do it again with `BEGIN ISOLATION LEVEL REPEATABLE READ;` in both.
+
+## Say it in an interview
+
+<Say>
+“The standard defines three read anomalies: dirty reads, non-repeatable reads and phantoms. The four isolation levels forbid them step by step. Beyond those there are lost updates and write skew, where two transactions read the same data and change different rows, and together break a rule.
+
+PostgreSQL defaults to read committed and MySQL’s InnoDB to repeatable read. I normally stay with the default and protect critical spots with an atomic update, SELECT FOR UPDATE, a version column or a unique constraint. For rules across rows I use serializable and retry on serialization errors.”
+</Say>
+
+## Check yourself
+
+<Q q="What’s the difference between a non-repeatable read and a phantom?">Non-repeatable: a row you’ve already read has a different value. Phantom: repeating a search returns additional or missing rows.</Q>
+<Q q="Two transactions read stock = 1, and both sell the last item. Which problem is this, and what’s the simplest fix?">A lost update. UPDATE … SET stock = stock − 1 WHERE id = ? AND stock > 0, and check that one row was changed.</Q>
+<Q q="Why doesn’t snapshot isolation prevent write skew?">It only notices when two transactions change the same row. In write skew, they change different rows.</Q>
+<Q q="What must your code do if you use SERIALIZABLE in PostgreSQL?">Catch error 40001 and run the whole transaction again, from the first read.</Q>
+<Q q="When do you choose optimistic locking?">If conflicts are rare, or if a user thinks for minutes between reading and saving, when holding a lock would be impossible.</Q>

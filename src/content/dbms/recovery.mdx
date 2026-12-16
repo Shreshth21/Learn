@@ -1,0 +1,151 @@
+---
+n: 10
+title: Surviving a crash
+short: The write-ahead log, checkpoints and backups
+part: Many users at once
+minutes: 25
+intro: The database says “committed”. One millisecond later, someone trips over the power cable. How can the data still be there, if changed pages are only written to disk later? The answer is one simple idea.
+sources:
+  - ['PostgreSQL: write-ahead logging', 'https://www.postgresql.org/docs/current/wal-intro.html']
+  - ['PostgreSQL: WAL configuration and checkpoints', 'https://www.postgresql.org/docs/current/wal-configuration.html']
+  - ['PostgreSQL: continuous archiving and point-in-time recovery', 'https://www.postgresql.org/docs/current/continuous-archiving.html']
+  - ['Mohan et al.: ARIES (1992)', 'https://doi.org/10.1145/128765.128770']
+---
+
+<Walk label="The write-ahead log saving a commit" h={260}
+  nodes={{ m: [60, 120, 'Memory', 'ram', 'dns'], l: [300, 60, 'Log', 'book', 'lock'], t: [300, 180, 'Table file', 'disk', 'srv'] }}
+  wires={['m-l', 'm-t']}
+  steps={[
+    { title: 'You change a balance', text: 'The page is changed in memory. In the table file on disk, the old value is still there.', on: ['m'], say: [[60, 50, 'balance 50', 'dns'], [180, 226, 'on disk: 100', 'mid']] },
+    { title: 'First, a note in the log', text: 'On COMMIT, a short entry is added to the end of the log and forced to disk: “balance of 1 is now 50”.', on: ['m', 'l'], wires: ['m-l'], tone: 'lock', say: [[180, 24, '1: now 50', 'lock'], [180, 226, 'on disk: 100', 'mid']] },
+    { title: 'Only then: “committed”', text: 'The table file is still old. That doesn’t matter. The log is safe.', on: ['l'], say: [[180, 24, 'committed', 'srv'], [180, 226, 'on disk: 100', 'mid']] },
+    { title: 'Power failure', text: 'The memory is gone, and with it the changed page.', on: ['l', 't'], say: [[60, 50, 'empty', 'bad'], [180, 226, 'on disk: 100', 'mid']] },
+    { title: 'Restart: replay the log', text: 'The database reads the log and repeats what’s missing. The balance is 50 again.', on: ['l', 't', 'm'], wires: ['m-l', 'm-t'], tone: 'srv', say: [[180, 226, 'balance 50', 'srv']] },
+  ]} />
+
+This is **write-ahead logging** (WAL): a change must be in the log on disk **before** the changed page may be written to the table file.
+
+Why is it faster to write something twice? Because the log is one file that’s only ever added to at the end. A commit that changes ten pages in ten places needs just one short write there. The ten pages follow later, whenever it’s convenient. And if many transactions commit at once, one write can serve them all (**group commit**).
+
+## A crash, for real
+
+We started PostgreSQL, saved a 1 and committed. In a second window, we inserted a 2 **without committing**. Then we killed the server with `kill -9`.
+
+<Term lines={[
+  ['dns', 'database system was not properly shut down;'],
+  ['dns', '  automatic recovery in progress'],
+  ['lock', 'redo starts at 0/1732590'],
+  ['lock', 'redo done at 0/266164C8, elapsed: 3.88 s'],
+  ['srv', 'database system is ready to accept connections'],
+  '',
+  ['you', 'SELECT * FROM crash;'],
+  ['srv', '1'],
+]} cap="Real output, slightly shortened. The committed 1 is back. The uncommitted 2 is gone. That’s durability and atomicity at work." />
+
+The numbers like 0/1732590 are positions in the log, called **LSN** (log sequence number).
+
+## Checkpoints
+
+If the log were never cut off, a restart would have to replay everything since the beginning. So every now and then the database writes all dirty pages to the table files, and notes: “everything up to here is safe”. This is a **checkpoint**.
+
+<Grid items={[
+  ['Frequent checkpoints', 'you', ['Quick recovery', 'More writing in normal operation']],
+  ['Rare checkpoints', 'dns', ['Less writing', 'Longer recovery, larger log']],
+]} />
+
+PostgreSQL makes one at least every five minutes by default, or sooner if a lot has been written.
+
+## Undo and redo
+
+Two questions decide what a database must be able to do after a crash:
+
+<Hops items={[
+  ['May dirty pages of unfinished transactions go to disk?', 'Yes is called “steal”. It’s needed if memory runs short. But then, after a crash, there’s rubbish on disk that has to be undone: UNDO.', 'dns'],
+  ['Must all pages be on disk at commit?', 'No is called “no-force”. It makes commits fast. But then, after a crash, committed changes may be missing and have to be repeated: REDO.', 'lock'],
+]} />
+
+| | No steal | Steal |
+|---|---|---|
+| **Force** | Neither, but very slow | UNDO |
+| **No force** | REDO | UNDO and REDO |
+
+Nearly all databases choose the corner at the bottom right: the fastest in operation, and the most work after a crash.
+
+### ARIES
+
+The classic recovery method, from IBM in 1992. Three passes:
+
+<Hops items={[
+  ['1. Analysis', 'Read the log from the last checkpoint. Which transactions were still running? Which pages may be out of date?', 'dns'],
+  ['2. Redo', 'Repeat everything, even the work of transactions that never finished. Now the database is exactly as it was at the moment of the crash.', 'lock'],
+  ['3. Undo', 'Roll back those that never committed.', 'bad'],
+]} cap="How does it know whether a page already has a change? Each page notes the LSN of its last change. If that’s higher than the log entry’s, it can be skipped." />
+
+**PostgreSQL needs no third pass.** Because of MVCC, the rows of an unfinished transaction are simply versions by someone who never committed. Nobody can see them, and VACUUM removes them one day.
+
+## The log won’t save you from everything
+
+<Grid items={[
+  ['The log helps', 'srv', ['Power failure', 'The database or the system crashes']],
+  ['The log alone doesn’t', 'bad', ['The disk is destroyed', '“DELETE FROM orders” without WHERE', 'A bug that writes wrong values', 'The data centre burns down']],
+]} />
+
+For that you need **backups**.
+
+| Kind | What | Good for |
+|---|---|---|
+| Logical (`pg_dump`) | The data as SQL commands | Small databases, moving to another version |
+| Physical (base backup) | A copy of the files | Large databases |
+| Base backup + log archive | A copy, plus all log files since | Going back to **any moment** |
+
+The last one is **point-in-time recovery** (PITR). Someone deletes a table at 14:32? Restore the copy from last night and replay the log until 14:31.
+
+Two terms for planning, often asked in design interviews:
+
+- **RPO** (recovery point objective): how much data may you lose? With a backup once a night, it’s up to a day.
+- **RTO** (recovery time objective): how long may it take until everything’s running again?
+
+<Note>
+**A replica isn’t a backup.** It copies every mistake within milliseconds, including your DELETE without WHERE. And a backup you’ve never restored isn’t a backup either, just a hope. Practise it.
+</Note>
+
+## Trading safety for speed
+
+In PostgreSQL, you can set `synchronous_commit = off`. A commit then no longer waits for the disk. You gain speed, and after a crash the last moments may be missing (less than a second or so), but nothing is corrupted. That’s fine for click statistics, but not for payments.
+
+`fsync = off` is something else. After a crash, the whole database may be unusable. Only ever do that with data you can throw away, such as in tests.
+
+## See it yourself
+
+```
+# use a container you can throw away
+docker exec -it pg psql -U postgres -c \
+  "CREATE TABLE crash (id int)" -c \
+  "INSERT INTO crash VALUES (1)"
+
+# the hard way: no chance to tidy up
+docker kill pg
+docker start pg
+docker logs --tail 20 pg
+
+docker exec -it pg psql -U postgres -c \
+  "SELECT * FROM crash"
+```
+
+Look for “automatic recovery in progress” in the log.
+
+## Say it in an interview
+
+<Say>
+“Durability comes from write-ahead logging. Before a commit is confirmed, its log records are flushed to disk. The data pages can be written later, because after a crash the log is replayed. It’s fast, since the log is written sequentially. Checkpoints write out dirty pages, which limits how much has to be replayed.
+
+The classic algorithm is ARIES, with three passes: analysis, redo, undo. PostgreSQL needs no undo pass, because with MVCC uncommitted versions are just invisible. Against deleted data or lost disks I need backups: a base backup plus archived WAL allows recovery to any point in time.”
+</Say>
+
+## Check yourself
+
+<Q q="What is the rule of write-ahead logging?">The log entry for a change has to be on disk before the changed page is. And a commit is only confirmed when its log is on disk.</Q>
+<Q q="Why is writing to the log faster than writing the pages themselves?">The log is short and only added to at the end, in one place. The changed pages are spread all over the disk.</Q>
+<Q q="What does a checkpoint do?">It writes all dirty pages to disk and notes the position in the log. After a crash, replaying starts from there.</Q>
+<Q q="Name the three passes of ARIES.">Analysis (what was going on?), redo (repeat everything), undo (roll back unfinished transactions).</Q>
+<Q q="Someone ran DELETE without WHERE at 14:32. You have a replica and a nightly backup with archived logs. What do you do?">The replica doesn’t help, since it has deleted the rows as well. Restore the backup elsewhere and replay the log until just before 14:32.</Q>

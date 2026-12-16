@@ -4,6 +4,7 @@ Illustrated courses, live at https://learn.shreshthverma.com:
 
 - **Computer networks** (`/networks`): 11 lessons
 - **Operating systems** (`/os`): 10 lessons
+- **Databases** (`/dbms`): 12 lessons
 - **AI for developers** (`/ai`): 10 lessons
 
 This site is for learning. Revision cards live in the separate flashcards app (`Shreshth21/flashcards`, Tech deck).

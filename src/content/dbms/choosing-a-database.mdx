@@ -1,0 +1,166 @@
+---
+n: 12
+title: Choosing a database
+short: SQL, NoSQL, and how to argue for one
+part: Beyond one machine
+minutes: 28
+intro: “Which database would you use, and why?” This question comes in almost every design interview. After eleven lessons, you can do better than “NoSQL, because it scales”.
+sources:
+  - ['RocksDB: overview (LSM trees)', 'https://github.com/facebook/rocksdb/wiki/RocksDB-Overview']
+  - ['Apache Cassandra: storage engine', 'https://cassandra.apache.org/doc/latest/cassandra/architecture/storage-engine.html']
+  - ['MongoDB: transactions', 'https://www.mongodb.com/docs/manual/core/transactions/']
+  - ['PostgreSQL: JSON types', 'https://www.postgresql.org/docs/current/datatype-json.html']
+  - ['Google Spanner: TrueTime and external consistency', 'https://cloud.google.com/spanner/docs/true-time-external-consistency']
+---
+
+<Walk label="Four questions before choosing" h={240}
+  nodes={{ q: [60, 110, 'Your data', 'box', 'you'], d: [300, 110, 'Database', 'db', 'srv'] }}
+  wires={['q-d']}
+  steps={[
+    { title: 'How is it connected?', text: 'Customers, orders, products, invoices: everything refers to everything. That’s what tables and joins are for.', on: ['q'], say: [[180, 40, 'many relationships?', 'you']] },
+    { title: 'How is it read?', text: 'Always by the same key? Or will someone ask new questions every week?', on: ['q'], say: [[180, 40, 'which queries?', 'you']] },
+    { title: 'What must never be wrong?', text: 'Money and stock need transactions. A view counter doesn’t.', on: ['q'], say: [[180, 40, 'what if it’s off by one?', 'lock']] },
+    { title: 'How much, really?', text: 'Work it out. 100 orders a second sounds like a lot, but a single good server normally manages that easily.', on: ['q'], say: [[180, 40, 'how many per second?', 'dns']] },
+    { title: 'Then choose', text: 'If nothing speaks against it, take a relational database. It’s the safest start.', on: ['q', 'd'], wires: ['q-d'], tone: 'srv', say: [[180, 40, 'start with PostgreSQL', 'srv']] },
+  ]} />
+
+## The families
+
+<Hops items={[
+  ['Relational', 'Tables, joins, transactions, strict rules. PostgreSQL, MySQL, Oracle.', 'srv'],
+  ['Key-value', 'A giant dictionary: give me the value for this key. Extremely fast, and can do little else. Redis, DynamoDB.', 'you'],
+  ['Document', 'Whole JSON objects, each of which may look different. Good if you always load the thing as a whole. MongoDB.', 'you'],
+  ['Wide column', 'Enormous amounts of writes, spread over many servers. You design each table for one query. Cassandra.', 'dns'],
+  ['Graph', 'Connections are what it’s about: friends of friends, fraud rings. Neo4j.', 'lock'],
+  ['Time series', 'Measurements over time. TimescaleDB, InfluxDB.', 'dns'],
+  ['Search', 'Full text, typos, ranking. Usually beside the main database, not instead of it. Elasticsearch.', 'mid'],
+]} />
+
+### The same order in two ways
+
+<Term lines={[
+  ['srv', 'Relational: three tables'],
+  'orders(1, Asha)   items(1, Dune, 2)   …',
+  '---',
+  ['you', 'Document: one object'],
+  '{ "id": 1, "customer": "Asha",',
+  '  "items": [ { "book": "Dune", "qty": 2 },',
+  '             { "book": "Emma", "qty": 1 } ] }',
+]} cap="The document gives you the whole order in one read. But “how often was Dune sold?” has to look inside all orders, and if a book is renamed, its name is everywhere." />
+
+## Myths
+
+| You hear | Better |
+|---|---|
+| “NoSQL scales, SQL doesn’t” | SQL databases can be sharded too. Many never need it. NoSQL makes sharding easier by leaving out things such as joins |
+| “NoSQL has no transactions” | Outdated. MongoDB and DynamoDB have them, but with limits and at a cost |
+| “NoSQL has no schema” | The schema is then in your code. Someone has to know which fields exist |
+| “SQL can’t do JSON” | PostgreSQL’s `jsonb` can, with indexes |
+
+**ACID or BASE?** BASE is the opposite idea: **b**asically **a**vailable, **s**oft state, **e**ventually consistent. So there’s always an answer, and the copies agree eventually. It’s a useful keyword, but the line is blurred: many systems let you choose for each request.
+
+**NewSQL** (or distributed SQL) wants both: SQL and real transactions, spread over many servers. Google Spanner, CockroachDB, YugabyteDB. The price: each commit needs several servers to agree, so it takes longer than on one machine.
+
+## Two engines: B+ tree and LSM tree
+
+Why do Cassandra and RocksDB cope with so many writes? They store data in a different way.
+
+<Walk label="Writing to an LSM tree" h={260}
+  nodes={{ w: [54, 60, 'Write', 'chat', 'you'], m: [180, 60, 'Memtable', 'ram', 'dns'], s1: [308, 60, 'File 1', 'file', 'srv'], s2: [308, 180, 'Merged file', 'file', 'srv'] }}
+  wires={['w-m', 'm-s1', 's1-s2']}
+  steps={[
+    { title: 'Write to memory', text: 'New values go into a sorted table in memory, and for safety also into a log. That’s very fast.', on: ['w', 'm'], wires: ['w-m'], tone: 'you', say: [[110, 130, 'Asha = Delhi', 'you']] },
+    { title: 'When it’s full, write a file', text: 'In one go, already sorted. This file is never changed again.', on: ['m', 's1'], wires: ['m-s1'], tone: 'dns', say: [[200, 130, 'sorted, read-only', 'dns']] },
+    { title: 'Changes are new entries', text: 'Asha moves again? The new value goes into a newer file. The old one stays for now.', on: ['w', 'm', 's1'], wires: ['w-m', 'm-s1'], tone: 'you', say: [[110, 130, 'Asha = Pune', 'you']] },
+    { title: 'Tidy up in the background', text: 'Files are merged, and only the newest value survives. This is called compaction.', on: ['s1', 's2'], wires: ['s1-s2'], tone: 'srv', say: [[180, 180, 'Asha = Pune', 'srv']] },
+  ]} cap="LSM is short for log-structured merge tree. The files are called SSTables, sorted string tables." />
+
+| | B+ tree | LSM tree |
+|---|---|---|
+| Write | Find the page and change it there | Append, sort later |
+| Read | One path through the tree | Possibly several files |
+| Strong at | Reading, ranges | Very many writes |
+| Costs | Scattered writes | Constant merging in the background |
+| Used by | PostgreSQL, InnoDB | Cassandra, RocksDB |
+
+When reading, an LSM tree might have to search many files. A **Bloom filter** per file helps: it says “definitely not in here” or “maybe”. So most files can be skipped.
+
+## Several databases, or just one?
+
+Large systems often use several: PostgreSQL for orders, Redis as a cache, Elasticsearch for search. That’s called **polyglot persistence**. But each one has to be run, backed up and understood. And the copies must be kept in step, for example by reading the main database’s log (**change data capture**).
+
+So start with one. PostgreSQL alone can do JSON, full-text search, job queues and even vector search. Add a second one when you can say exactly what the first one can’t do.
+
+## Practice: argue for it
+
+Cover the right side and think first.
+
+| Task | Choice | Because |
+|---|---|---|
+| Online shop: orders and payments | Relational | Relationships, transactions, constraints |
+| Login sessions | Redis | By key, very fast, expires by itself |
+| Chat with billions of messages | Cassandra | Huge write load, always “latest of this chat” |
+| Product catalogue with very different attributes | Relational with `jsonb`, or MongoDB | Flexible fields, loaded as a whole |
+| “People you may know” | Graph database, or SQL if small | Several steps along connections |
+| Sales report over five years | Column store | Few columns of very many rows |
+| Booking a seat | Relational | Two people must never get the same one |
+
+### A complete answer
+
+> “Design the database for a ticket shop.”
+
+<Hops items={[
+  ['Requirements', '10,000 shows a year, 1,000 seats each. No seat may ever be sold twice. Big rushes when sales open.', 'you'],
+  ['Choice', 'Relational. The amount is small: 10 million seats a year. What matters is being correct.', 'srv'],
+  ['Tables', 'shows, seats, bookings, customers. UNIQUE (show_id, seat_no) on bookings makes a double sale impossible.', 'lock'],
+  ['Reserving', 'A row with “reserved until 14:10”. One atomic UPDATE takes it if it’s free or has expired.', 'lock'],
+  ['Indexes', 'bookings (show_id), bookings (customer_id, created_at).', 'dns'],
+  ['Load', 'Reads from a cache or replica. The seat map may be a few seconds old, because the booking itself checks again.', 'dns'],
+  ['Rush', 'A waiting room in front, so that the database only gets as much as it can take.', 'dns'],
+  ['Growth', 'Archive old shows through partitions. Only if needed, shard by show_id.', 'mid'],
+]} />
+
+This brings together keys (lesson 2), indexes (5), atomic updates (8) and scaling (11). And it names the weak spot, the rush, before being asked.
+
+<Note>
+**There’s rarely one right answer.** Interviewers want to hear the reasons. “I’d take PostgreSQL, because bookings need transactions, and 10 million rows a year fit easily. If we had a million writes a second, I’d think again” is a strong answer.
+</Note>
+
+## See it yourself
+
+One database, two styles:
+
+```sql
+CREATE TABLE products (
+  id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name  text NOT NULL,
+  price numeric(8,2) NOT NULL,
+  extra jsonb NOT NULL DEFAULT '{}'
+);
+CREATE INDEX ON products USING gin (extra);
+
+INSERT INTO products (name, price, extra) VALUES
+ ('Phone', 30000, '{"ram_gb": 8, "color": "blue"}'),
+ ('Shirt', 900,   '{"size": "M", "color": "blue"}');
+
+SELECT name FROM products
+WHERE extra @> '{"color": "blue"}';
+```
+
+Fixed columns for what every product has, and JSON for the rest.
+
+## Say it in an interview
+
+<Say>
+“I start from the data and the queries: how it’s connected, how it’s accessed, what has to be strictly correct, and the real volume. My default is a relational database, because of transactions, constraints and flexible queries. I’d pick something else for a concrete reason: key-value for lookups and caching, documents for self-contained objects with varying fields, wide column for massive writes with known queries, a column store for analytics.
+
+Underneath, B+ trees are strong at reads, and LSM trees at heavy writes. I avoid running many databases too early, since each adds work and copies have to be kept in sync.”
+</Say>
+
+## Check yourself
+
+<Q q="What speaks for a document database?">Self-contained objects that are loaded as a whole, with fields that vary, and few relationships between them.</Q>
+<Q q="Why can LSM trees take so many writes?">New values go to memory and a log, and are later written out in large, sorted files. Nothing has to be searched for and changed in place.</Q>
+<Q q="What does a Bloom filter do here?">It quickly says whether a key is definitely not in a file. So a read can skip most files.</Q>
+<Q q="“We use NoSQL because we need to scale.” What do you ask?">How many reads and writes per second, how much data, and which queries? One relational server may easily be enough. Or sharding may be needed, and then you should know what you give up.</Q>
+<Q q="Which single database would you start with for a new product, and why?">Usually PostgreSQL: transactions, constraints, flexible queries, plus JSON and full-text search. You can add a specialist later, once you know what’s missing.</Q>

@@ -16,4 +16,4 @@ const course = (id: string) => defineCollection({
   }),
 })
 
-export const collections = { networks: course('networks'), os: course('os'), ai: course('ai') }
+export const collections = { networks: course('networks'), os: course('os'), dbms: course('dbms'), ai: course('ai') }

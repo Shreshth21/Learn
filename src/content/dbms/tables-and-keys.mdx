@@ -1,0 +1,184 @@
+---
+n: 2
+title: Tables, keys and relationships
+short: From an idea to tables that can’t hold nonsense
+part: Tables and design
+minutes: 28
+intro: A good table design makes wrong data impossible. This lesson goes from a sketch to real tables, and clears up the many words ending in “key”.
+sources:
+  - ['PostgreSQL: constraints', 'https://www.postgresql.org/docs/current/ddl-constraints.html']
+  - ['PostgreSQL: comparison with NULL', 'https://www.postgresql.org/docs/current/functions-comparison.html']
+  - ['PostgreSQL 18 released: uuidv7', 'https://www.postgresql.org/about/news/postgresql-18-released-3142/']
+  - ['Codd: A Relational Model of Data for Large Shared Data Banks (1970)', 'https://doi.org/10.1145/362384.362685']
+---
+
+<Walk label="A foreign key protecting the data" h={240}
+  nodes={{ o: [80, 110, 'orders', 'table', 'you'], c: [280, 110, 'customers', 'table', 'srv'] }}
+  wires={['o-c']}
+  steps={[
+    { title: 'Two tables', text: 'Customers are in one table, orders in another. Each order says which customer it belongs to.', on: ['o', 'c'], wires: ['o-c'], tone: 'lock', say: [[280, 40, '1: Asha', 'srv'], [80, 40, 'customer 1', 'you']] },
+    { title: 'An order for nobody', text: 'You try to save an order for customer 99. There is no customer 99.', on: ['o'], say: [[80, 40, 'customer 99', 'you'], [280, 40, '1: Asha', 'mid']] },
+    { title: 'The database refuses', text: 'The column is a foreign key. It must point to a customer that exists.', on: ['o', 'c'], off: ['o-c'], say: [[180, 190, 'error: 99 isn’t in customers', 'bad']] },
+    { title: 'Now delete Asha', text: 'She still has an order. If she went, the order would point to nothing.', on: ['c'], say: [[280, 40, 'delete 1', 'you']] },
+    { title: 'Refused as well', text: 'By default, the database protects both directions. You can also tell it to delete her orders too.', on: ['o', 'c'], wires: ['o-c'], tone: 'lock', say: [[180, 190, 'still has orders', 'bad']] },
+  ]} cap="This protection is called referential integrity. No bug in your app can get around it." />
+
+## The words
+
+| Everyday word | Textbook word |
+|---|---|
+| Table | Relation |
+| Row | Tuple |
+| Column | Attribute |
+| Allowed values of a column | Domain |
+| Number of columns | Degree |
+| Number of rows | Cardinality |
+
+In theory, a relation is a **set**: no duplicates and no order. Two things follow in practice. Without `ORDER BY`, rows may come back in any order. And a table should always have a key.
+
+## From sketch to tables
+
+Before making tables, draw the things and how they’re connected. This is an **entity-relationship diagram** (ER diagram).
+
+- **Entity:** a thing you store something about. Customer, book, order.
+- **Attribute:** a detail about it. Name, price.
+- **Relationship:** how things are connected. A customer **places** orders.
+
+What matters is **how many** on each side:
+
+<Grid items={[
+  ['One to many', 'you', ['One customer, many orders', 'Put customer_id into orders', 'The key goes on the “many” side']],
+  ['Many to many', 'dns', ['A book in many orders, an order with many books', 'Make a table in between: order_items', 'It holds both keys, plus the quantity']],
+  ['One to one', 'srv', ['A person and their passport', 'A foreign key that is also unique', 'Or simply the same table']],
+]} />
+
+```sql
+CREATE TABLE customers (
+  id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email text NOT NULL UNIQUE,
+  name  text NOT NULL
+);
+CREATE TABLE books (
+  isbn  text PRIMARY KEY,
+  title text NOT NULL,
+  price numeric(8,2) NOT NULL CHECK (price >= 0)
+);
+CREATE TABLE orders (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id bigint NOT NULL REFERENCES customers (id)
+);
+CREATE TABLE order_items (
+  order_id bigint REFERENCES orders (id) ON DELETE CASCADE,
+  isbn     text   REFERENCES books (isbn),
+  quantity int NOT NULL CHECK (quantity > 0),
+  PRIMARY KEY (order_id, isbn)
+);
+```
+
+A **weak entity** can’t be identified without another one. A line in an order is an example: “line 2” means nothing until you say of which order. Its key contains the key of its owner, as in `order_items`.
+
+## All those keys
+
+Take a table of students with `student_no`, `email` and `name`. Number and email are both unique.
+
+<Hops items={[
+  ['Superkey', 'Any set of columns that identifies a row. (student_no), (email), but also (student_no, name).', 'mid'],
+  ['Candidate key', 'A superkey with nothing to spare. Take any column away, and it stops being unique. Here: (student_no) and (email).', 'dns'],
+  ['Primary key', 'The candidate key you choose. Unique and never empty. One per table.', 'lock'],
+  ['Alternate key', 'The candidate keys you didn’t choose. Make them UNIQUE.', 'dns'],
+  ['Foreign key', 'Columns that point to a key of another table, or of the same one, such as manager_id.', 'you'],
+  ['Composite key', 'Any key made of several columns, such as (order_id, isbn).', 'mid'],
+]} />
+
+### Natural or surrogate?
+
+<Grid items={[
+  ['Natural key', 'you', ['From real life: email, ISBN', 'Means something', 'May change, and then all references change too']],
+  ['Surrogate key', 'dns', ['Invented: 1, 2, 3 or a UUID', 'Never has to change, small', 'Add UNIQUE on the natural one as well']],
+]} />
+
+Most teams use a surrogate key. The common mistake is to forget the `UNIQUE` on the email, and then have two accounts for one person.
+
+**Number or UUID?** Numbers are small and go into the index in order. UUIDs can be created anywhere without asking the database, and they don’t reveal how many customers you have. Purely random ones (version 4) scatter new entries all over the index, which slows down large tables. **Version 7** starts with the time, so new ones go to the end. PostgreSQL can create them itself since version 18.
+
+## Rules that can’t be bypassed
+
+| Constraint | Guarantees |
+|---|---|
+| NOT NULL | There’s a value |
+| UNIQUE | No value twice |
+| PRIMARY KEY | Both of the above |
+| FOREIGN KEY | What it points to exists |
+| CHECK | A rule of your own, such as price ≥ 0 |
+| DEFAULT | Strictly no rule, but a value if you give none |
+
+“We check that in the app” isn’t enough. There are scripts, a second service, and two requests at the same moment. Two people can both check “is this email free?”, both hear yes, and both save. Only `UNIQUE` in the database stops that.
+
+What should happen when the row a foreign key points to is deleted?
+
+- `NO ACTION` or `RESTRICT`: refuse. The first is the default.
+- `CASCADE`: delete the dependent rows as well. Good for order lines, dangerous for customers.
+- `SET NULL`: keep the row, empty the reference.
+
+<Note>
+**Index your foreign keys.** PostgreSQL creates an index for a primary key, but not for the column with the foreign key. Without one, deleting a customer means reading the entire orders table to see whether she has any. MySQL’s InnoDB does create it for you.
+</Note>
+
+## NULL, the troublemaker
+
+`NULL` means “unknown”. It isn’t zero and it isn’t empty text. Comparing anything with unknown gives unknown.
+
+<Term lines={[
+  'NULL = NULL          → NULL, not true',
+  'NULL IS NULL         → true',
+  '1 IN (2, NULL)       → NULL',
+  ['bad', '1 NOT IN (2, NULL)   → NULL (!)'],
+]} cap="Real results from PostgreSQL. WHERE only keeps rows that are true. So NOT IN with a NULL in the list returns no rows at all. Use NOT EXISTS." />
+
+## A little relational algebra
+
+It’s the maths behind SQL, and it comes up in exams and some interviews.
+
+| Operation | Symbol | In SQL |
+|---|---|---|
+| Selection: choose rows | σ | WHERE |
+| Projection: choose columns | π | SELECT DISTINCT a, b |
+| Union, difference | ∪, − | UNION, EXCEPT |
+| Cartesian product | × | CROSS JOIN |
+| Join | ⋈ | JOIN … ON |
+| Rename | ρ | AS |
+
+The trap: **selection** in algebra is SQL’s `WHERE`, not its `SELECT`.
+
+## See it yourself
+
+Create the four tables from above. Then try to break them:
+
+```sql
+INSERT INTO customers (email, name)
+VALUES ('asha@example.com', 'Asha');
+INSERT INTO orders (customer_id) VALUES (1);
+
+INSERT INTO orders (customer_id) VALUES (99);
+INSERT INTO customers (email, name)
+VALUES ('asha@example.com', 'Asha again');
+DELETE FROM customers WHERE id = 1;
+```
+
+The last three each fail. Read the messages: they say exactly which rule was broken.
+
+## Say it in an interview
+
+<Say>
+“I start with entities and relationships and ask how many are on each side. One-to-many becomes a foreign key on the many side, and many-to-many gets a join table with a composite key.
+
+A superkey identifies a row. A candidate key is a minimal one, and the primary key is the candidate we choose. I usually take a surrogate primary key and add a unique constraint on the natural key. I put rules such as NOT NULL, UNIQUE, CHECK and foreign keys into the database, because app-side checks have race conditions and can be bypassed.”
+</Say>
+
+## Check yourself
+
+<Q q="What’s the difference between a superkey and a candidate key?">Both identify a row. A candidate key is minimal: remove any column and it no longer does.</Q>
+<Q q="How do you model students and courses, where each student takes several courses?">With a third table, enrolments, holding student_id and course_id as a composite primary key. Grade or date can go there too.</Q>
+<Q q="Primary key or unique constraint: what’s the difference?">A table has one primary key, and it can’t be NULL. It can have many unique constraints, and those normally allow NULLs.</Q>
+<Q q="Why isn’t checking for a duplicate email in the app enough?">Two requests can check at the same time, both see that it’s free, and both insert. Only a unique constraint rules that out.</Q>
+<Q q="WHERE id NOT IN (subquery) returns nothing, though you expect rows. Why?">The subquery probably returns a NULL. Then the comparison is never true. Use NOT EXISTS instead.</Q>

@@ -68,4 +68,14 @@ assert.equal((2 * 1000 * 8) / 1e6, 0.016); has('ai/fine-tuning', '16,000 numbers
 assert.equal((41 / 50) * 100, 82); assert.equal((38 / 50) * 100, 76)
 assert.equal((3000 * 1 + 400 * 5) / 1e6, 0.005); assert.equal(400 / 80, 5); has('ai/ai-in-production', '= $500 a day')
 
+// Databases. The timings, page counts and plans were measured on PostgreSQL 16 with a table of one million orders.
+assert.deepEqual([1, 2, 3, 4].map((n) => 300 ** n), [300, 90000, 27000000, 8100000000]); has('dbms/indexes', '27 million'); has('dbms/indexes', '8.1 billion')
+assert.equal(Math.round(1e6 / 7353), 136); has('dbms/storage', 'about 136 of your rows'); assert.equal(Math.ceil(Math.log2(1e6)), 20)
+const school = [['Asha', 'DB', 'Rao'], ['Ravi', 'DB', 'Iyer'], ['Asha', 'OS', 'Khan']]
+const rejoin = (k) => new Set(school.flatMap((a) => school.filter((b) => a[k] === b[k]).map((b) => (k === 1 ? [a[0], a[1], b[2]] : [a[0], b[1], a[2]]).join()))).size
+assert.deepEqual([rejoin(2), rejoin(1)], [3, 5]); has('dbms/normalization', "['2 false', 2, 'bad']")
+const moved = Array.from({ length: 20000 }, (_, i) => i).filter((h) => h % 4 !== h % 5).length / 20000
+assert.equal(moved, 0.8); has('dbms/scaling', '80% of the data')
+assert.equal(10000 * 1000, 1e7); has('dbms/choosing-a-database', '10 million seats a year')
+
 console.log(`${Object.entries(count).map(([c, n]) => `${c} ${n}`).join(', ')} lessons ok: structure, links, numbers and search index.`)

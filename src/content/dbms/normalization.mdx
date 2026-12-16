@@ -1,0 +1,191 @@
+---
+n: 3
+title: Normalization
+short: Store every fact once, from 1NF to BCNF
+part: Tables and design
+minutes: 30
+intro: If the same fact is written down twice, one day the two copies will disagree. Normalization is a method for finding and removing such copies. You’ll clean up one messy table, step by step.
+sources:
+  - ['Kent: A Simple Guide to Five Normal Forms (1983)', 'https://doi.org/10.1145/358024.358054']
+  - ['Codd: A Relational Model of Data for Large Shared Data Banks (1970)', 'https://doi.org/10.1145/362384.362685']
+  - ['Cornell lecture: normal forms and decomposition', 'https://www.cs.cornell.edu/courses/cs432/1999FA/slides/Chapter15.pdf']
+  - ['Berkeley lecture: lossless and dependency-preserving decompositions', 'https://dsf.berkeley.edu/dbcourse/lecs/19Norm2.pdf']
+---
+
+<Walk label="An update that leaves contradicting copies" h={230}
+  nodes={{ a: [60, 120, 'Order 1', 'file', 'you'], b: [180, 120, 'Order 2', 'file', 'you'], c: [300, 120, 'Order 3', 'file', 'you'] }}
+  steps={[
+    { title: 'Everything in one table', text: 'Each order row also stores the customer’s city. Asha has three orders, so “Pune” is there three times.', on: ['a', 'b', 'c'], say: [[60, 50, 'Asha, Pune', 'srv'], [180, 50, 'Asha, Pune', 'srv'], [300, 50, 'Asha, Pune', 'srv']] },
+    { title: 'Asha moves to Delhi', text: 'A bug, or a crash, or someone in a hurry: only two of the three rows get changed.', on: ['a', 'b'], say: [[60, 50, 'Asha, Delhi', 'you'], [180, 50, 'Asha, Delhi', 'you'], [300, 50, 'Asha, Pune', 'mid']] },
+    { title: 'Where does Asha live?', text: 'The database now holds two answers, and can’t tell which is right.', on: ['a', 'b', 'c'], say: [[60, 50, 'Delhi', 'bad'], [180, 50, 'Delhi', 'bad'], [300, 50, 'Pune', 'bad']] },
+    { title: 'The cure: store it once', text: 'The city belongs to the customer, not to the order. Put it into a customers table, and there’s only one place to change.', on: ['a', 'b', 'c'], say: [[180, 50, 'customers: Asha, Delhi', 'srv']] },
+  ]} />
+
+This is an **update anomaly**. The same kind of table has two more:
+
+<Grid items={[
+  ['Update anomaly', 'bad', ['A fact is in many rows', 'Change some, and they contradict']],
+  ['Insert anomaly', 'dns', ['You can’t save a new customer', 'Because she has no order yet']],
+  ['Delete anomaly', 'you', ['You delete someone’s only order', 'And lose the customer with it']],
+]} />
+
+## One idea first: what determines what?
+
+If you know the order number, you know the date. If you know the customer number, you know the city. We write this with an arrow:
+
+<Term lines={[
+  ['you', 'order_id    → order_date, customer_id'],
+  ['you', 'customer_id → customer_name, city'],
+]} />
+
+Read it as “determines”. This is a **functional dependency**. The left side is the **determinant**. It means: the same value on the left always comes with the same value on the right.
+
+You can’t read these off the data. They’re rules about the real world, so you have to ask people who know it.
+
+## The messy table
+
+<Term lines={[
+  'ord  cust  name  city  items',
+  ['bad', '1    7     Asha  Pune  Dune×2, Emma×1'],
+  ['bad', '2    7     Asha  Pune  Dune×1'],
+]} cap="Each order also has a date, left out here to save space." />
+
+### First normal form: one value per field
+
+The column `items` holds a list. How would you find all orders with “Emma”? You’d have to search in text.
+
+**1NF: every field holds a single value, and there are no repeating groups** (such as item1, item2, item3).
+
+<Term lines={[
+  'ord  bk  cust  name  city  title  qty',
+  ['you', '1    B1  7     Asha  Pune  Dune   2'],
+  ['you', '1    B2  7     Asha  Pune  Emma   1'],
+  ['you', '2    B1  7     Asha  Pune  Dune   1'],
+]} cap="One line per book. The key is now (order, book) together. But there’s more repetition than before." />
+
+### Second normal form: the whole key
+
+The key has two parts. Does every other column need **both**?
+
+<Term lines={[
+  ['srv', '(order, book) → qty    both, good'],
+  ['bad', 'order → date, cust, …  half the key'],
+  ['bad', 'book → title           half the key'],
+]} />
+
+**2NF: in 1NF, and no non-key column depends on only part of a key.** So split the table into order lines, orders and books.
+
+If the key is a single column, a table in 1NF is automatically in 2NF.
+
+### Third normal form: nothing but the key
+
+Now look at `orders(order, date, cust, name, city)`. The key is `order`. But the name and the city depend on the customer:
+
+<Term lines={[
+  ['bad', 'order → cust → name, city'],
+]} cap="A detour over a column that isn’t a key. This is called a transitive dependency." />
+
+**3NF: in 2NF, and no non-key column depends on another non-key column.** So the customer gets a table of their own.
+
+<Hops items={[
+  ['customers', 'cust, name, city', 'srv'],
+  ['orders', 'order, date, cust', 'srv'],
+  ['books', 'book, title', 'srv'],
+  ['order_items', 'order, book, qty', 'srv'],
+]} cap="Every fact is now in exactly one place." />
+
+A line to remember, after William Kent: each non-key column must tell you something about **the key, the whole key, and nothing but the key**.
+
+- The key: 1NF
+- The whole key: 2NF
+- Nothing but the key: 3NF
+
+### Boyce-Codd normal form: the strict version
+
+3NF has a loophole: it only looks at columns that aren’t part of any key. **BCNF** closes it: **every determinant must be a superkey**. No exceptions.
+
+The classic example is a school where:
+
+- for each course, a student has one teacher: (student, course) → teacher
+- each teacher teaches only one course: teacher → course
+
+| student | course | teacher |
+|---|---|---|
+| Asha | DB | Rao |
+| Ravi | DB | Iyer |
+| Asha | OS | Khan |
+
+It’s in 3NF, because `course` is part of a key. But it isn’t in BCNF: `teacher` determines something and isn’t a key. The sign of trouble: if Rao has ten students, “Rao teaches DB” is stored ten times.
+
+Split into (student, teacher) and (teacher, course), and that’s gone. But now there’s a price, which we’ll get to.
+
+## Splitting without losing anything
+
+A split must be **lossless**: joining the parts again gives exactly the original. Let’s split our school table in two ways and join them in PostgreSQL.
+
+<Bars unit="rows" rows={[
+  ['Original', [['3', 3, 'mid']]],
+  ['Split by teacher, joined again', [['3', 3, 'srv']]],
+  ['Split by course, joined again', [['3', 3, 'dns'], ['2 false', 2, 'bad']]],
+]} cap="The second split invents rows, such as Asha having Iyer for DB. That’s called lossy. You have more rows, but less information." />
+
+**The rule:** the columns both parts share must be a key of at least one part. `teacher` is the key of (teacher, course), so that works. `course` is a key of neither.
+
+The second wish is to be **dependency preserving**: each rule can still be checked within a single table. In our BCNF split, “for each course a student has only one teacher” now needs both tables. No simple constraint can guarantee it.
+
+<Grid items={[
+  ['3NF', 'srv', ['Always possible: lossless and dependency preserving', 'May leave a little repetition']],
+  ['BCNF', 'dns', ['Always possible: lossless', 'Sometimes loses a dependency']],
+]} />
+
+That’s the usual answer to “3NF or BCNF?”. In practice, most tables that are in 3NF are in BCNF as well.
+
+**4NF and 5NF** exist too. 4NF in one line: don’t put two independent lists into one table, such as a person’s languages and hobbies, or you’ll have to store every combination.
+
+## When to break the rules
+
+Normalized tables are correct, but reading may need many joins. **Denormalizing** means adding copies on purpose, for speed.
+
+| Reason | Example |
+|---|---|
+| It isn’t really a copy | The price in an order line. It must stay as it was when bought |
+| A costly count on every page | `comment_count` on a post |
+| Reports | Wide tables in a data warehouse |
+
+That first one matters: `order_items.price` looks like a copy of `books.price`, but it’s a different fact. One is today’s price, the other is what was paid.
+
+<Note>
+**Normalize first, then denormalize when you’ve measured a problem.** And decide who keeps the copy correct: the same transaction, a trigger, or a job at night. A copy that nobody looks after will be wrong.
+</Note>
+
+## See it yourself
+
+```sql
+CREATE TABLE r (student text, course text, teacher text);
+INSERT INTO r VALUES ('Asha','DB','Rao'),
+  ('Ravi','DB','Iyer'), ('Asha','OS','Khan');
+
+-- split by course: 5 rows instead of 3
+SELECT * FROM (SELECT DISTINCT student, course FROM r) a
+JOIN (SELECT DISTINCT course, teacher FROM r) b
+USING (course);
+```
+
+Then split by teacher, and count again.
+
+## Say it in an interview
+
+<Say>
+“Normalization removes redundancy, so each fact is stored once and we avoid update, insert and delete anomalies. 1NF: a single value per field. 2NF: no dependency on part of a composite key. 3NF: no non-key column depends on another non-key column. BCNF is stricter: every determinant must be a superkey.
+
+Decompositions should be lossless, so a join gives back the original, and ideally dependency preserving. 3NF can always give both. BCNF can’t always. I normally design to 3NF, and denormalize on purpose where measurements show that joins are too slow.”
+</Say>
+
+## Check yourself
+
+<Q q="Name the three anomalies.">Update (copies contradict each other), insert (you can’t store one fact without another) and delete (you lose a fact along with another).</Q>
+<Q q="A table has a single-column primary key and is in 1NF. Is it in 2NF?">Yes, if that’s its only candidate key. 2NF is about depending on part of a key, and a single column has no parts.</Q>
+<Q q="orders(order_id, customer_id, customer_city): which normal form is broken?">3NF. The city depends on customer_id, which isn’t a key of this table.</Q>
+<Q q="How does BCNF differ from 3NF?">BCNF demands that every determinant is a superkey. 3NF makes an exception if the determined column is part of a candidate key.</Q>
+<Q q="Is storing the price in order_items denormalization?">No. The price paid is its own fact. It must not change when the book’s price changes.</Q>
+<Q q="What makes a split lossless?">The shared columns are a key of at least one of the two parts. Then the join creates no false rows.</Q>
