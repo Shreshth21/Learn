@@ -1,0 +1,196 @@
+---
+n: 11
+title: Debugging a slow or broken site
+short: What to check, in which order, with which tool
+part: In production
+minutes: 30
+intro: “The site is down” is a favourite interview question and a terrible message to get at 2 am. The answer to both is to go step by step, in the order the request travels.
+sources:
+  - ['curl: timing values', 'https://curl.se/docs/manpage.html#-w']
+  - ['curl: exit codes', 'https://curl.se/docs/manpage.html#EXIT']
+  - ['RFC 9110: 502, 503 and 504', 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6']
+  - ['RFC 792: ICMP, used by ping', 'https://www.rfc-editor.org/rfc/rfc792']
+  - ['Linux manual: traceroute', 'https://man7.org/linux/man-pages/man8/traceroute.8.html']
+  - ['Linux manual: ss', 'https://man7.org/linux/man-pages/man8/ss.8.html']
+---
+
+<Walk label="Checking a broken site step by step" h={196}
+  nodes={{ you: [46, 110, 'You', 'laptop', 'you'], srv: [314, 110, 'Server', 'server', 'srv'] }}
+  wires={['you-srv']}
+  steps={[
+    { title: 'Does the name resolve?', text: 'If DNS fails, nothing after it can work. Check with dig.', on: ['you'], wires: [], say: [[130, 60, 'dig example.com', 'dns']] },
+    { title: 'Can I connect?', text: 'Is the machine up, and is something listening on the port? Check with nc or curl.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', say: [[180, 60, 'nc -vz example.com 443', 'you']] },
+    { title: 'Is TLS fine?', text: 'Is the certificate in date, and for the right name? Check with openssl or curl -v.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'lock', dash: true, say: [[180, 60, 'curl -v', 'lock']] },
+    { title: 'What does HTTP say?', text: 'The status code tells you who to blame: 4xx is the request, 5xx is the server side.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[180, 60, '504 Gateway Timeout', 'srv']] },
+    { title: 'What is the app doing?', text: 'The network is fine. Now it’s logs, metrics, slow queries and full thread pools.', on: ['srv'], wires: [], say: [[236, 60, 'Logs and metrics', 'srv']] },
+  ]} cap="Each step that passes removes a whole group of causes." />
+
+## First, ask three questions
+
+Before touching any tool:
+
+1. **Who is affected?** Everyone, one region, one customer, or just me?
+2. **What changed?** A release, a config change, an expired certificate, a spike in traffic. Most incidents follow a change.
+3. **Down, slow, or sometimes?** Down usually means one broken thing. Slow usually means something is full. Sometimes often means one bad server out of several.
+
+## Read the error message
+
+It tells you how far the request got.
+
+| You see | It got as far as | Look at |
+|---|---|---|
+| Could not resolve host | DNS | Typo, DNS records, resolver |
+| Connection refused | The machine answered | App not running, wrong port |
+| Connection timed out | Nothing answered | Firewall, security group, wrong IP |
+| Certificate error | TLS | Expired, wrong name, missing intermediate |
+| 4xx | The server read your request | URL, login, permissions, limits |
+| 500 | The app ran and failed | App logs |
+| 502 | The proxy is fine, its app isn’t | App crashed, or closed the connection |
+| 503 | Nothing is available to answer | Overload, failed health checks, a release |
+| 504 | The app was too slow for the proxy | Slow query, stuck dependency |
+
+## Find the slow part with curl
+
+If it works but it’s slow, measure each stage. This one command answers most questions:
+
+```
+curl -s -o /dev/null https://example.com \
+  -w '
+dns      %{time_namelookup}
+connect  %{time_connect}
+tls      %{time_appconnect}
+first    %{time_starttransfer}
+total    %{time_total}
+'
+```
+
+Say it prints this:
+
+<Term lines={['dns      0.012', 'connect  0.052', 'tls      0.095', 'first    0.875', 'total    0.910']} cap="Seconds. Each number counts from the very start, so subtract the one before to get a stage’s own time." />
+
+<Bars unit="ms" rows={[
+  ['Where 910 ms went', [['', 12, 'dns'], ['', 40, 'you'], ['', 43, 'lock'], ['Waiting for the server', 780, 'bad'], ['', 35, 'srv']]],
+]} cap="DNS 12, TCP 40, TLS 43, waiting 780, download 35. About 40 ms of the waiting is the round trip itself. The rest is the server, so that’s where to look." />
+
+| Slow stage | Likely cause |
+|---|---|
+| DNS | Slow resolver, or a very short TTL |
+| Connect | Server far away, or packets being lost |
+| TLS | Far away, TLS 1.2, or connections not reused |
+| First byte | The app: queries, other services, waiting for a thread |
+| Download | Big response, no compression, or a slow link |
+
+## Two ideas that sort out most slowness
+
+**Latency** is how long one trip takes. **Bandwidth** is how much fits through at once. A motorway with more lanes doesn’t shorten the drive. A small API call over a long distance won’t get faster with more bandwidth. It needs fewer trips, or a closer server.
+
+**Averages hide pain.** If 98 requests take 50 ms and 2 take 5 seconds, the average is about 150 ms, which sounds fine. So people look at percentiles:
+
+- **p50:** half of requests are faster than this.
+- **p99:** 99 out of 100 are faster than this. It shows what your unluckiest users get.
+
+One page that makes 100 calls will hit that worst 1% more often than not.
+
+## The tools
+
+### ping
+
+```
+ping example.com
+```
+
+Sends a small ICMP message and times the reply. It’s a quick check of reachability, delay and loss. But many networks **block ICMP**, so no reply doesn’t prove that the machine is down. And a reply doesn’t prove that your app works.
+
+### traceroute
+
+```
+# Windows: tracert
+traceroute example.com
+```
+
+Shows the routers along the way. It’s a neat trick with the TTL from lesson 2: it sends packets with a TTL of 1, then 2, then 3. Each router that drops one reports back, which reveals itself.
+
+A row of `* * *` only means that router didn’t reply. If later rows still answer, it’s not a problem.
+
+### dig
+
+```
+dig example.com
+dig @8.8.8.8 example.com
+```
+
+If two resolvers give different answers, one may still have an old record cached. Or the site may be answering by location on purpose, which is normal for CDNs.
+
+### nc and ss
+
+```
+# from outside: can I reach this port?
+nc -vz example.com 443
+
+# on the server: what is listening?
+ss -tlnp
+```
+
+If `ss` shows `127.0.0.1:8080`, only that machine can connect. You probably want `0.0.0.0:8080`.
+
+### openssl
+
+```
+openssl s_client -connect example.com:443 \
+  -servername example.com </dev/null 2>/dev/null \
+  | openssl x509 -noout -dates
+```
+
+Shows when a certificate starts and ends.
+
+### tcpdump
+
+```
+sudo tcpdump -n port 443
+```
+
+Shows the real packets. It’s the last resort, when tools disagree. If you see SYN going out again and again with nothing coming back, something is dropping it.
+
+## A worked example
+
+“Checkout is slow since this morning.”
+
+<Hops items={[
+  ['Who and what?', 'All users, only checkout, since the 9:00 release.', 'mid'],
+  ['Check the network', 'curl shows DNS, connect and TLS are normal. First byte takes 4 seconds.', 'you'],
+  ['So it’s the server', 'The app’s p99 went up. CPU is low, so it’s waiting for something.', 'srv'],
+  ['Waiting for what?', 'A trace shows 3.8 seconds in a call to the payment service.', 'dns'],
+  ['Why?', 'The release opens a new HTTPS connection for every call, so the connection pool isn’t being used. Under load, those calls pile up.', 'bad'],
+  ['Fix', 'Roll back first. Then fix the pool, add a timeout, and add an alert on p99.', 'srv'],
+]} />
+
+**Stop the damage first, find the cause second.** If a release caused it, roll back, then investigate calmly.
+
+## So you hear about it before users do
+
+- **Metrics:** request rate, error rate, duration (p50 and p99), and how full things are.
+- **Logs:** what happened in one request. Give each request an id and log it everywhere.
+- **Traces:** one request’s path across services, with the time spent in each.
+
+Put alerts on what users feel, such as errors and slowness, and not on every busy CPU.
+
+## Say it in an interview
+
+<Say>
+“First I’d find the scope: who’s affected, since when, and what changed. Then I’d follow the request: does DNS resolve, does TCP connect, is TLS valid, and what status code comes back. I’d use curl’s timing output to see which stage is slow.
+
+If the time is spent waiting for the first byte, it’s the server side, so I’d look at metrics, logs and traces for slow queries or dependencies. If a recent release lines up, I’d roll back first and find the root cause afterwards.”
+</Say>
+
+## Check yourself
+
+<Q q="ping fails but the website opens. How?">The network or server blocks ICMP, which ping uses. The website uses TCP or QUIC on port 443, which is allowed.</Q>
+<Q q="curl shows connect 0.200 and tls 0.600. How long did TLS take, and what does it suggest?">400 ms. One round trip is about 200 ms minus the DNS time, so TLS took about two. That suggests TLS 1.2 to a faraway server.</Q>
+<Q q="Errors happen for about a third of requests, and there are three app servers. What’s your first guess?">One of the three is broken but still passing its health check. Compare errors per server.</Q>
+<Q q="More bandwidth didn’t make the API faster. Why?">Small responses are limited by latency: the number and length of round trips. Bandwidth mainly helps with large downloads.</Q>
+
+## You’ve finished
+
+You can now follow a request from the address bar to a database in a private subnet and back, and say what each piece does. Go back to lesson 1 and read the interview answer again. It should feel different this time.
+
+To keep it, revise with the Networks cards in your flashcards app. A few a day is enough.

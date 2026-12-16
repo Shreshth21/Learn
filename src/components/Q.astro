@@ -1,0 +1,12 @@
+---
+interface Props { q: string }
+---
+<details><summary>{Astro.props.q}</summary><div><slot /></div></details>
+<style>
+  details { border-bottom: 1px solid var(--line); }
+  summary { color: var(--text); font-weight: 600; cursor: pointer; line-height: 1.4; padding: 14px 30px 14px 0; position: relative; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ''; position: absolute; right: 6px; top: 19px; width: 8px; height: 8px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  details[open] summary::after { transform: rotate(225deg); top: 23px; }
+  div :global(p) { margin-bottom: 14px; }
+</style>

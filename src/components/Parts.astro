@@ -1,0 +1,22 @@
+---
+/** One string split into coloured parts, each explained. parts: [text, tone | null, name, what]; parts without a name are just drawn. */
+import type { Tone } from '../tones'
+interface Props { parts: [string, Tone | null, string?, string?][]; cap?: string }
+const { parts, cap } = Astro.props
+const len = parts.reduce((a, p) => a + p[0].length, 0)
+---
+<figure class="fig">
+  <div class="full mono" style={`--n:${len}`}>{parts.map(([t, tone]) => <span class={tone ?? ''}>{t}</span>)}</div>
+  <dl>{parts.filter((p) => p[2]).map(([t, tone, name, what]) => <><dt class={tone ?? ''}>{t.trim()}</dt><dd><strong>{name}</strong> {what}</dd></>)}</dl>
+  {cap && <figcaption class="cap">{cap}</figcaption>}
+</figure>
+<style>
+  .fig { container-type: inline-size; }
+  .full { font-family: var(--mono); font-size: min(21px, calc(100cqw / var(--n) / 0.62)); white-space: pre; text-align: center; padding: 6px 0 16px; color: var(--text); }
+  dl { margin: 0; }
+  dt { font-family: var(--mono); font-size: 14px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+  dt.you { color: var(--you); } dt.dns { color: var(--dns); } dt.srv { color: var(--srv); } dt.lock { color: var(--lock); }
+  dd { margin: 1px 0 12px; font-size: 16px; line-height: 1.48; }
+  dd:last-child { margin-bottom: 0; }
+  @container (min-width: 520px) { dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 20px; } dd { margin: 0; } dt { padding-top: 3px; } }
+</style>

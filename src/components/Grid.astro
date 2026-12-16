@@ -1,0 +1,13 @@
+---
+/** Two or three things side by side. items: [title, tone, [points]] */
+import type { Tone } from '../tones'
+interface Props { items: [string, Tone, string[]][] }
+---
+<div class="grid">{Astro.props.items.map(([t, tone, pts]) => <div class={`c s-${tone}`}><b>{t}</b><ul>{pts.map((p) => <li>{p}</li>)}</ul></div>)}</div>
+<style>
+  .grid { display: grid; gap: 10px; margin: 20px 0 24px; }
+  .c { border-radius: 16px; padding: 14px 16px; font-size: 16px; line-height: 1.45; }
+  b { font-weight: 700; font-size: 17px; }
+  ul { margin: 6px 0 0; padding-left: 19px; } li { margin: 0 0 5px; } li::marker { color: currentColor; }
+  @media (min-width: 640px) { .grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+</style>

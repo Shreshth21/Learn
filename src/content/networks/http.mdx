@@ -1,0 +1,190 @@
+---
+n: 5
+title: HTTP
+short: Methods, status codes, headers, cookies, caching, CORS
+part: The web
+minutes: 35
+intro: HTTP is how a browser, a phone app or another service asks for something and gets an answer. You use it every day at work, so this lesson goes for the parts that trip people up.
+sources:
+  - ['RFC 9110: HTTP methods, headers and status codes', 'https://www.rfc-editor.org/rfc/rfc9110']
+  - ['RFC 9111: HTTP caching', 'https://www.rfc-editor.org/rfc/rfc9111']
+  - ['RFC 9112: HTTP/1.1', 'https://www.rfc-editor.org/rfc/rfc9112']
+  - ['MDN: using cookies', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies']
+  - ['MDN: CORS', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS']
+  - ['MDN: Cache-Control', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control']
+---
+
+<Walk label="Logging in and staying logged in" h={196}
+  nodes={{ you: [46, 110, 'Browser', 'laptop', 'you'], srv: [314, 110, 'Server', 'server', 'srv'] }}
+  wires={['you-srv']}
+  steps={[
+    { title: 'Log in', text: 'The browser sends your email and password in the body of a POST request.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', say: [[180, 60, 'POST /login', 'you']] },
+    { title: 'The server hands you a ticket', text: 'It checks the password, creates a session and sends back its id in a Set-Cookie header.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[180, 60, '200, Set-Cookie: sid=a3f9', 'srv']] },
+    { title: 'The next request', text: 'The browser adds the cookie by itself. HTTP remembers nothing, so every request must say who you are.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', say: [[180, 60, 'GET /orders, Cookie: sid=a3f9', 'you']] },
+    { title: 'The server recognises you', text: 'It looks up a3f9, finds your session and returns your orders.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[180, 60, '200, your orders', 'srv']] },
+  ]} />
+
+HTTP is **stateless**: each request stands alone, and the protocol itself doesn’t remember the last one. That sounds like a weakness, but it means any server can answer any request, which makes it easy to run many of them.
+
+## A request and a response
+
+<Term lines={[['you', 'POST /orders?notify=true HTTP/1.1'], 'Host: api.example.com', 'Content-Type: application/json', 'Authorization: Bearer eyJhb…', 'Content-Length: 21', '', '{"item":"book","n":2}', '---', ['srv', 'HTTP/1.1 201 Created'], 'Content-Type: application/json', 'Location: /orders/981', '', '{"id":981}']} />
+
+Both have the same shape: a **first line**, then **headers**, then a blank line, then an optional **body**.
+
+- First line of a request: the method, the path and the version.
+- First line of a response: the version and the status code.
+- `Host` says which site you want, because one server can host many. HTTP/1.1 requires it.
+
+## Methods: what you want to do
+
+Two words matter here. **Safe** means it only reads. **Idempotent** means doing it twice has the same effect on the server as doing it once.
+
+| Method | Meaning | Safe | Idempotent |
+|---|---|---|---|
+| GET | Read it | Yes | Yes |
+| HEAD | Like GET, headers only | Yes | Yes |
+| OPTIONS | What’s allowed here? | Yes | Yes |
+| PUT | Replace it with this | No | Yes |
+| DELETE | Remove it | No | Yes |
+| POST | Process this, often “create” | No | No |
+| PATCH | Change part of it | No | Not guaranteed |
+
+Why care? **Retries.** If a PUT times out, you can safely send it again. If a POST that charges a card times out, sending it again could charge twice.
+
+The usual fix is an **idempotency key**: the client sends a unique id with the POST, and the server ignores repeats of the same id.
+
+“Same effect” is about the server’s state, not the reply. Deleting twice may return 204 and then 404, and it’s still idempotent.
+
+## Status codes: how it went
+
+The first digit tells you most of it.
+
+<Grid items={[
+  ['2xx: it worked', 'srv', ['200 OK', '201 Created', '204 No Content']],
+  ['3xx: look elsewhere', 'mid', ['301 / 308 moved for good', '302 / 307 moved for now', '304 your copy is still fine']],
+  ['4xx: your side', 'dns', ['400 bad request', '401, 403, 404', '409 conflict, 422 invalid, 429 too many']],
+  ['5xx: server side', 'bad', ['500 something broke', '502, 504 a server behind it failed', '503 overloaded or down']],
+]} />
+
+### Pairs people confuse
+
+| Code | Plain meaning |
+|---|---|
+| 401 | I don’t know who you are. Log in |
+| 403 | I understood, and the answer is no |
+| 301, 302 | The browser may turn a POST into a GET |
+| 307, 308 | The method and body must stay the same |
+| 502 | The server behind me gave a broken answer |
+| 503 | I can’t handle this right now |
+| 504 | The server behind me took too long |
+
+401 is officially named “Unauthorized”, but it’s about **authentication**: who you are. 403 is about **permission**: what you may do.
+
+502 and 504 come from something in the middle, such as a load balancer. So the thing to check is the app behind it.
+
+## Headers worth knowing
+
+| Header | Job |
+|---|---|
+| Content-Type | What the body is, such as application/json |
+| Accept | What the client would like back |
+| Authorization | Proof of who’s asking |
+| Cookie / Set-Cookie | Small values the browser stores and returns |
+| Cache-Control | Who may keep a copy, and for how long |
+| ETag / If-None-Match | “Has it changed since I last looked?” |
+| Location | Where to go next, for redirects and new items |
+| Retry-After | Wait this long before trying again |
+
+## Cookies
+
+A cookie is a small value the server asks the browser to store. The browser then sends it back with each matching request. Its settings decide how safe it is:
+
+<Parts parts={[
+  ['sid=a3f9', 'you', 'The value.', 'For a login, use a long random id, not real data.'],
+  ['; ', null],
+  ['HttpOnly', 'srv', 'JavaScript can’t read it.', 'So a script injected into your page can’t steal it.'],
+  ['; ', null],
+  ['Secure', 'lock', 'HTTPS only.', 'It’s never sent over plain HTTP, apart from localhost in some browsers.'],
+  ['; ', null],
+  ['SameSite=Lax', 'dns', 'Limits cross-site use.', 'Other sites can’t make your browser send it, except when you follow a link to the site.'],
+]} />
+
+`SameSite` protects against **CSRF**, where another site tricks your browser into sending a request with your cookies attached. `Strict` is tighter than `Lax`. `None` allows cross-site use and only works together with `Secure`.
+
+## Caching: the fastest request is none
+
+<Seq actors={[['Browser', 'you'], ['Server', 'srv']]} msgs={[
+  [0, 1, 'GET /logo.svg', '', 'you'],
+  [1, 0, '200 OK', 'max-age=3600, ETag "v7"', 'srv'],
+  { bar: 'For an hour: no request at all', tone: 'mid' },
+  [0, 1, 'GET /logo.svg', 'If-None-Match: "v7"', 'you'],
+  [1, 0, '304 Not Modified', 'Your copy is fine. No body sent', 'srv'],
+]} cap="An ETag is a label for one exact version of the content." />
+
+| Cache-Control | Meaning |
+|---|---|
+| `max-age=3600` | Fresh for an hour |
+| `no-cache` | You may keep it, but check with me before each use |
+| `no-store` | Don’t keep it at all |
+| `private` | Only the user’s own browser may keep it, not a CDN |
+| `s-maxage=60` | Same as max-age, but for shared caches such as CDNs |
+
+The name **`no-cache` is misleading**: it doesn’t mean “don’t cache”. For that, use `no-store`.
+
+A common setup is to give files a name that changes with their content, such as `app.9f3c.js`, and let them be cached for a year. The HTML that points to them uses `no-cache`, so new releases show up right away.
+
+## CORS: why the browser blocks your call
+
+By default, a script on one **origin** can’t read responses from another. An origin is the scheme, host and port together, so `http://localhost:3000` and `http://localhost:8080` are different origins.
+
+**CORS** is how a server says “that other origin is allowed”. For anything beyond a simple request, the browser asks permission first. That’s the **preflight**:
+
+<Seq actors={[['Browser', 'you'], ['API', 'srv']]} msgs={[
+  [0, 1, 'OPTIONS /orders/981', 'May app.example.com send a PUT?', 'you'],
+  [1, 0, '204, allowed', 'Access-Control-Allow-Origin, -Methods', 'srv'],
+  [0, 1, 'PUT /orders/981', 'Origin: https://app.example.com', 'you'],
+  [1, 0, '200 OK', 'Access-Control-Allow-Origin again', 'srv'],
+]} cap="The real response needs the allow header too, not only the preflight." />
+
+A preflight happens for methods such as PUT, PATCH and DELETE, for JSON bodies, and for headers such as `Authorization`. A plain GET, or a POST that looks like an ordinary form, skips it.
+
+Three things to remember:
+
+- **The browser enforces CORS**, not the server. That’s why the same call works in curl or Postman.
+- For requests that skip the preflight, the server may already have **done the work**. Only reading the response is blocked. So CORS is not a security check for your API.
+- With cookies included, the server must name the exact origin. `*` isn’t accepted.
+
+The fix is always on the server you’re calling, or a proxy in front of it.
+
+## See it yourself
+
+```
+# headers only
+curl -I https://example.com
+
+# the whole conversation
+curl -v https://example.com
+
+# send JSON
+curl -X POST https://httpbin.org/post \
+  -H 'Content-Type: application/json' \
+  -d '{"hello":"world"}'
+```
+
+Also open your browser’s developer tools, go to Network and click any request. Everything in this lesson is there.
+
+## Say it in an interview
+
+<Say>
+“HTTP is a stateless request and response protocol. A request has a method, a path, headers and sometimes a body. A response has a status code, headers and a body. Since it’s stateless, we use cookies or tokens to identify the user on each request.
+
+GET, PUT and DELETE are idempotent, so they’re safe to retry. POST isn’t, so for something like a payment I’d use an idempotency key. For performance, I’d set Cache-Control and use ETags so unchanged content comes back as a 304.”
+</Say>
+
+## Check yourself
+
+<Q q="Is PUT idempotent? Is POST?">PUT is: replacing something with the same value twice leaves the same result. POST isn’t: sending it twice may create two things.</Q>
+<Q q="Your API works in Postman but fails in the browser with a CORS error. Why?">Postman doesn’t enforce CORS. The browser does, and the server’s response is missing the right Access-Control-Allow-Origin header. Fix it on the server.</Q>
+<Q q="What’s the difference between no-cache and no-store?">no-cache lets the browser keep a copy, but it must check with the server before using it. no-store means don’t keep a copy.</Q>
+<Q q="Your load balancer returns 504. Where do you look?">At the app behind it. The balancer is fine but didn’t get an answer in time: perhaps a slow query, a stuck thread, or a timeout that’s set too short.</Q>

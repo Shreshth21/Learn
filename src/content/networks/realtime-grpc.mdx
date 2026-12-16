@@ -1,0 +1,160 @@
+---
+n: 8
+title: WebSockets, SSE and gRPC
+short: Live updates, and fast calls between services
+part: The web
+minutes: 30
+intro: Normal HTTP only answers when asked. That’s no good for a chat, a live price or an AI reply that appears word by word. Here are the ways around it, and how to choose.
+sources:
+  - ['RFC 6455: WebSocket', 'https://www.rfc-editor.org/rfc/rfc6455']
+  - ['HTML standard: server-sent events', 'https://html.spec.whatwg.org/multipage/server-sent-events.html']
+  - ['MDN: using server-sent events', 'https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events']
+  - ['gRPC: core concepts', 'https://grpc.io/docs/what-is-grpc/core-concepts/']
+  - ['gRPC: status codes', 'https://grpc.io/docs/guides/status-codes/']
+  - ['Protocol Buffers: encoding', 'https://protobuf.dev/programming-guides/encoding/']
+---
+
+<Walk label="Four ways to get live updates" h={196}
+  nodes={{ you: [46, 110, 'Browser', 'laptop', 'you'], srv: [314, 110, 'Server', 'server', 'srv'] }}
+  wires={['you-srv']}
+  steps={[
+    { title: 'Polling', text: '“Anything new?” every few seconds. Simple, but mostly wasted requests, and news arrives late.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', say: [[180, 34, 'New? No. New? No.', 'you'], [180, 64, 'New? Yes!', 'srv']] },
+    { title: 'Long polling', text: 'The server holds the request open until it has something to say. Then the browser asks again.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', dash: true, say: [[180, 34, 'Tell me when there’s news', 'you'], [180, 64, '…20 seconds later: here', 'srv']] },
+    { title: 'Server-sent events', text: 'One request, and the response never ends. The server keeps adding lines to it. One direction only.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[110, 60, 'news', 'srv'], [180, 60, 'news', 'srv'], [250, 60, 'news', 'srv']] },
+    { title: 'WebSocket', text: 'An HTTP request turns into an open line. Either side can send a message at any time.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'lock', say: [[112, 60, 'hi', 'you'], [172, 60, 'hello', 'srv'], [244, 60, 'typing…', 'you']] },
+  ]} />
+
+## Server-sent events (SSE)
+
+SSE is a normal HTTP response that stays open. The server sends the type `text/event-stream`, then writes a block of text for each event. A blank line ends the event.
+
+<Term lines={[['you', 'GET /stream HTTP/1.1'], 'Accept: text/event-stream', '---', ['srv', 'HTTP/1.1 200 OK'], 'Content-Type: text/event-stream', '', 'id: 41', 'data: Hel', '', 'id: 42', 'data: lo', '']} />
+
+In the browser it takes three lines:
+
+```
+const s = new EventSource('/stream')
+s.onmessage = (e) => show(e.data)
+s.onerror = () => showOffline()
+```
+
+**What’s nice:** it’s plain HTTP, so logins, proxies and tools mostly just work. If the connection drops, the browser **reconnects by itself** and sends the last id it saw in a `Last-Event-ID` header, so the server can carry on from there.
+
+**What to watch:**
+
+- It’s text only, and only from server to browser.
+- Over HTTP/1.1, browsers allow about six connections per site **across all tabs**. Open a few tabs and the next one hangs. HTTP/2 removes the problem.
+- A proxy that collects the whole response before passing it on will break it. In Nginx, turn off `proxy_buffering` for that path.
+- Built-in `EventSource` can only send GET requests and can’t set headers such as `Authorization`. When a POST is needed, apps read the stream with `fetch` instead.
+
+**AI chat apps commonly use SSE.** You send one question, and the answer streams back a few words at a time. Nothing needs to go the other way meanwhile.
+
+## WebSocket
+
+A WebSocket starts as an HTTP request that asks to change protocol.
+
+<Term lines={[['you', 'GET /chat HTTP/1.1'], 'Host: example.com', 'Upgrade: websocket', 'Connection: Upgrade', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version: 13', '---', ['srv', 'HTTP/1.1 101 Switching Protocols'], 'Upgrade: websocket', 'Connection: Upgrade', 'Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=']} cap="The accept value is worked out from the key. It proves the server really understands WebSockets. It isn’t a password." />
+
+After `101`, it’s no longer HTTP. Both sides send small **frames**, text or binary, whenever they like. Use `wss://`, which is WebSocket inside TLS.
+
+You now own things that HTTP gave you for free:
+
+- **Reconnecting.** The browser doesn’t do it. You need code that retries with growing delays, and a way to catch up on missed messages.
+- **Checking it’s alive.** Servers send regular **ping** frames, because a connection can die silently.
+- **Scaling out.** Each user is attached to one particular server. If Asha is on server 1 and Ben is on server 2, the servers need a shared channel, such as Redis pub/sub, to pass messages between them.
+- **Releases.** Restarting a server drops everyone on it at once.
+
+## Which one?
+
+| You need | Use |
+|---|---|
+| Updates now and then, a delay is fine | Polling |
+| A stream from server to browser | SSE |
+| Both sides talking often: chat, games, shared editing | WebSocket |
+| Service to service calls | gRPC or plain HTTP |
+
+Start from the top and only move down if you have to. Many apps that use WebSockets would be simpler with SSE.
+
+## gRPC: calling another service
+
+REST sends text to a URL. **gRPC** feels more like calling a function that happens to run on another machine. You describe it in a `.proto` file:
+
+```
+service Orders {
+  rpc GetOrder(OrderId) returns (Order);
+}
+
+message Order {
+  int64 id = 1;
+  string item = 2;
+}
+```
+
+A tool then generates the client and server code in Java, Python, Go and others. Both sides share one definition, so a mismatch shows up early.
+
+### Why it’s compact
+
+Data is sent as **Protocol Buffers** (protobuf), a binary format. Take a message where field 1 is the number 150:
+
+<Grid items={[
+  ['JSON: 9 bytes', 'dns', ['{"a":150}', 'Readable, and the field name is sent every time']],
+  ['Protobuf: 3 bytes', 'srv', ['08 96 01 (in hex)', 'Field number and type, then the value. You need the .proto file to read it']],
+]} />
+
+Those field numbers are the contract. The binary format doesn’t contain names, so renaming a field is fine there. But **never reuse a number** for something else, or old programs will misread new data.
+
+### Four shapes of call
+
+Because it runs on HTTP/2, either side can stream:
+
+| Type | Client sends | Server sends |
+|---|---|---|
+| Unary | One | One |
+| Server streaming | One | Many |
+| Client streaming | Many | One |
+| Bidirectional | Many | Many |
+
+### Things that surprise people
+
+- **Errors don’t use HTTP status codes.** A failed call is often HTTP 200, with the real result in a `grpc-status` trailer, sent after the body. 0 means OK. Others include `NOT_FOUND`, `UNAVAILABLE` and `DEADLINE_EXCEEDED`.
+- **Always set a deadline.** It says how long the client will wait, and can be passed along to the services behind.
+- **Browsers can’t speak it directly.** They need gRPC-Web, usually with a proxy that translates.
+- **Load balancing is different.** gRPC keeps one long connection. A balancer that only spreads connections sends all calls to the same server. You need one that understands HTTP/2 and spreads individual calls, or balancing in the client.
+
+<Note>
+**“gRPC is 10 times faster than REST”** isn’t a rule. Smaller messages and reused connections do help, most of all with many small calls. But if the time goes on a database query or an AI model, changing the format hardly matters. Measure it.
+</Note>
+
+| | REST with JSON | gRPC |
+|---|---|---|
+| Best for | Public APIs, browsers | Internal services |
+| Format | Text, readable | Binary, compact |
+| Contract | Optional (OpenAPI) | Required (.proto) |
+| Streaming | Limited | Built in |
+| Caching | Standard HTTP caching | Not built in |
+| Debugging | curl, browser | Needs tools such as grpcurl |
+
+## See it yourself
+
+```
+# live Wikipedia edits (Ctrl+C to stop)
+curl -N \
+  https://stream.wikimedia.org/v2/stream/recentchange
+```
+
+Or open an AI chat, send a message and look at the request in the Network tab. Many show an event stream.
+
+## Say it in an interview
+
+<Say>
+“For one-way updates like notifications or AI streaming, I’d use server-sent events. It’s plain HTTP, and the browser reconnects by itself. For frequent two-way messages like chat, I’d use WebSockets, and plan for heartbeats, reconnects and a pub/sub layer so messages reach users on other servers.
+
+Between internal services I’d consider gRPC. It has a typed contract, compact binary messages and streaming over HTTP/2. For public APIs I’d stay with REST, because it’s easy to use from anywhere and easy to cache.”
+</Say>
+
+## Check yourself
+
+<Q q="You’re streaming an AI answer to the browser. SSE or WebSocket?">SSE is usually enough. The data flows one way, it’s plain HTTP, and it’s simpler to run. Choose WebSocket if the user also needs to send a lot while the answer is arriving, such as live voice.</Q>
+<Q q="Your SSE stream arrives all at once at the end. Why?">Something in between is buffering it, often a reverse proxy or compression. Turn off buffering for that path and flush after each event.</Q>
+<Q q="Two users in the same chat are on different servers. How does a message get across?">The first server publishes it to a shared channel such as Redis pub/sub or Kafka. The other server is subscribed and passes it to its user.</Q>
+<Q q="After moving to gRPC, one server gets all the traffic. Why?">The load balancer spreads connections, and gRPC uses one long-lived connection. Use a balancer that works per request (layer 7), or balance in the client.</Q>

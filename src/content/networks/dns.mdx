@@ -1,0 +1,152 @@
+---
+n: 3
+title: DNS
+short: Turning names into addresses
+part: The basics
+minutes: 25
+intro: People remember names and computers need numbers. DNS is the huge, shared address book that connects the two, and it answers almost every time before you notice.
+sources:
+  - ['RFC 1034: DNS concepts', 'https://www.rfc-editor.org/rfc/rfc1034']
+  - ['RFC 1035: DNS messages and records', 'https://www.rfc-editor.org/rfc/rfc1035']
+  - ['RFC 2181: CNAME rules', 'https://www.rfc-editor.org/rfc/rfc2181']
+  - ['RFC 2308: caching “no such name”', 'https://www.rfc-editor.org/rfc/rfc2308']
+  - ['RFC 7766: DNS over TCP', 'https://www.rfc-editor.org/rfc/rfc7766']
+  - ['RFC 8484: DNS over HTTPS', 'https://www.rfc-editor.org/rfc/rfc8484']
+  - ['RFC 9460: HTTPS records', 'https://www.rfc-editor.org/rfc/rfc9460']
+---
+
+<Walk label="How a resolver finds the address of learn.shreshthverma.com" h={262}
+  nodes={{ you: [42, 120, 'You', 'laptop', 'you'], res: [156, 120, 'Resolver', 'book', 'dns'], root: [314, 34, 'Root', 'server', 'dns'], tld: [314, 120, '.com', 'server', 'dns'], auth: [314, 206, 'Domain’s', 'server', 'dns'] }}
+  wires={['you-res', 'res-root', 'res-tld', 'res-auth']}
+  steps={[
+    { title: 'You ask the resolver', text: 'Your laptop asks one question and waits for the final answer. The resolver does all the legwork.', on: ['you', 'res'], wires: ['you-res'], tone: 'you', say: [[128, 66, 'Where is learn.shreshthverma.com?', 'you']] },
+    { title: 'The resolver asks a root server', text: 'The root doesn’t know the address. It knows who looks after every ending, such as .com.', on: ['res', 'root'], wires: ['res-root'], tone: 'dns', say: [[190, 28, 'Ask the .com servers', 'dns']] },
+    { title: 'Then a .com server', text: 'It doesn’t know the address either. It knows which name servers look after shreshthverma.com.', on: ['res', 'tld'], wires: ['res-tld'], tone: 'dns', say: [[204, 70, 'Ask that domain’s servers', 'dns']] },
+    { title: 'Then the domain’s own server', text: 'This one holds the real records, so its answer is final. It’s called the authoritative server.', on: ['res', 'auth'], wires: ['res-auth'], tone: 'dns', say: [[176, 212, '203.0.113.10, keep 1 hour', 'dns']] },
+    { title: 'The answer comes back, and is remembered', text: 'For the next hour the resolver can answer anyone who asks, straight from its cache.', on: ['you', 'res'], wires: ['you-res'], tone: 'dns', say: [[128, 66, '203.0.113.10', 'dns']] },
+  ]} cap="This is the full trip, when nothing is cached. Most lookups stop at step 1." />
+
+## Names are read from the right
+
+A domain name is a path through a tree, and the top of the tree is on the right.
+
+<Parts parts={[
+  ['learn', 'you', 'Subdomain.', 'Created by whoever controls the domain. They can make as many as they like.'],
+  ['.', null],
+  ['shreshthverma', 'dns', 'The registered name.', 'Bought through a registrar such as GoDaddy.'],
+  ['.', null],
+  ['com', 'lock', 'Top-level domain, or TLD.', 'Run by a registry. Others are .org, .in and .dev.'],
+  ['.', null],
+]} cap="There’s a hidden final dot for the root. You almost never need to type it." />
+
+Each level only knows about the one directly below it. Nobody holds the full list, which is how DNS copes with hundreds of millions of names.
+
+## Who’s who
+
+| Role | Job |
+|---|---|
+| Stub resolver | The small piece in your laptop that asks the question |
+| Recursive resolver | Does the legwork and caches answers. Your provider’s, or 8.8.8.8, or 1.1.1.1 |
+| Root servers | Point to the servers for each TLD. There are 13 names (a to m), run from many places around the world |
+| TLD servers | Point to the name servers of each domain |
+| Authoritative servers | Hold the actual records for a domain |
+
+You make a **recursive** query: “get me the final answer”. The resolver makes **iterative** ones: each server replies with the answer or “try over there”. Interviewers like that distinction.
+
+## The records
+
+A domain’s entries are called records. Each has a name, a type, a value and a TTL.
+
+| Type | Holds | Example value |
+|---|---|---|
+| A | An IPv4 address | 203.0.113.10 |
+| AAAA | An IPv6 address | 2001:db8::10 |
+| CNAME | “This is another name for…” | cname.host.example |
+| MX | Where to deliver email | 10 mail.host.example |
+| TXT | Any text, often proof that you own the domain | v=spf1 … |
+| NS | Which servers are authoritative | ns1.host.example |
+| SOA | Housekeeping details for the zone | One per zone |
+| HTTPS | Connection hints, such as “HTTP/3 works here” | 1 . alpn=h3 |
+
+### The CNAME rule
+
+A CNAME says “look up that other name instead”. If a name has a CNAME, it **can’t have other ordinary records**.
+
+The bare domain (`shreshthverma.com`, called the **apex**) always has NS and SOA records. So it can’t have a CNAME. That’s why hosts usually give you an A record for the bare domain and a CNAME for `www` or `learn`. Some DNS providers offer their own workaround, called ALIAS, ANAME or CNAME flattening.
+
+## Caching and the TTL
+
+Every answer comes with a **TTL** in seconds: how long others may remember it.
+
+<Bars unit="ms" rows={[
+  ['Nothing cached', [['Resolver', 20, 'you'], ['Root', 30, 'dns'], ['.com', 30, 'dns'], ['Domain’s server', 40, 'dns']]],
+  ['In the resolver’s cache', [['20', 20, 'you']]],
+]} cap="Example times. If it’s in your laptop’s own cache, it takes almost no time at all." />
+
+<Grid items={[
+  ['Long TTL, like a day', 'srv', ['Fewer lookups, faster', 'Survives a short DNS outage', 'Changes take longer to reach everyone']],
+  ['Short TTL, like a minute', 'dns', ['Changes spread quickly', 'Good just before a move', 'More lookups, more load']],
+]} />
+
+People say DNS changes “propagate”, as if they’re pushed out. They aren’t. Old answers simply **expire** from caches at different times. So before moving a site, lower the TTL first, wait for the old TTL to pass, then make the change.
+
+“This name doesn’t exist” (**NXDOMAIN**) is cached too. If you look up a new subdomain before creating it, you may keep seeing the error for a while after it’s live.
+
+## How the messages travel
+
+DNS usually uses **UDP port 53**: one small question, one small answer, no handshake. If an answer is too big, the server sends back a shortened one with a “truncated” mark, and the client asks again over **TCP port 53**. Both need to be open in a firewall.
+
+Plain DNS isn’t encrypted, so anyone along the way can see the names you look up. Two newer ways fix that:
+
+- **DNS over HTTPS (DoH)** hides lookups inside normal HTTPS traffic on port 443.
+- **DNS over TLS (DoT)** encrypts them on port 853.
+
+**DNSSEC** solves a different problem. It signs records so a fake answer can be spotted, but it doesn’t hide anything.
+
+## DNS as a tool
+
+Since the authoritative server chooses the answer, it can do more than look things up:
+
+- **Spread load:** return several addresses, so different visitors use different servers.
+- **Send people nearby:** answer with the closest data centre.
+- **Fail over:** stop handing out the address of a server that’s down.
+
+The weak spot is always the cache. After a failure, some users keep the old address until the TTL runs out, and some software holds on even longer. That’s why a load balancer is still needed behind it.
+
+Inside companies and clusters, DNS is also **service discovery**. In Kubernetes, an app calls `orders.shop.svc.cluster.local`, and the cluster’s own DNS gives the address.
+
+## See it yourself
+
+```
+# the answer and its TTL
+dig example.com
+
+# just the address
+dig +short example.com
+
+# every step from the root down
+dig +trace example.com
+
+# ask a specific resolver
+dig @1.1.1.1 example.com
+
+# works on Windows too
+nslookup example.com
+```
+
+Run the first one twice, a few seconds apart. If the resolver cached it, the TTL will have gone down.
+
+## Say it in an interview
+
+<Say>
+“DNS maps names to IP addresses. The client asks a recursive resolver, after checking local caches. On a miss, the resolver asks a root server, which points to the TLD servers, which point to the domain’s authoritative servers, which give the record. Each answer is cached for its TTL.
+
+It mostly uses UDP port 53, and falls back to TCP when the answer is too large. An A record holds an IPv4 address, and a CNAME points to another name, which is why it can’t sit at the apex of a domain.”
+</Say>
+
+## Check yourself
+
+<Q q="You changed an A record, but a friend still sees the old site. Why?">Their resolver, laptop or browser still has the old answer cached. It’ll update once the TTL runs out.</Q>
+<Q q="What’s the difference between a recursive resolver and an authoritative server?">The resolver finds answers for you and caches them. The authoritative server holds the domain’s real records and only answers for its own domains.</Q>
+<Q q="Why does DNS use UDP most of the time?">A lookup is one small question and one small answer. TCP’s handshake would add a round trip for no benefit. If the answer doesn’t fit, it switches to TCP.</Q>
+<Q q="You’re moving a site tonight and its TTL is 24 hours. What should you have done?">Lowered the TTL at least 24 hours earlier, so every cache had picked up the short one before the move.</Q>

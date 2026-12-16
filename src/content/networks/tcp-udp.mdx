@@ -1,0 +1,171 @@
+---
+n: 4
+title: TCP and UDP
+short: Reliable or fast, and how each works
+part: The basics
+minutes: 30
+intro: Networks lose packets, repeat them and deliver them out of order. TCP hides all of that and gives you a clean stream. UDP doesn’t, and sometimes that’s exactly what you want.
+sources:
+  - ['RFC 9293: TCP', 'https://www.rfc-editor.org/rfc/rfc9293']
+  - ['RFC 768: UDP', 'https://www.rfc-editor.org/rfc/rfc768']
+  - ['RFC 5681: congestion control', 'https://www.rfc-editor.org/rfc/rfc5681']
+  - ['RFC 6928: starting with 10 segments', 'https://www.rfc-editor.org/rfc/rfc6928']
+  - ['Linux source: TCP constants', 'https://github.com/torvalds/linux/blob/master/include/net/tcp.h']
+---
+
+<Walk label="TCP recovering a lost packet" h={170}
+  nodes={{ you: [46, 105, 'Sender', 'laptop', 'you'], srv: [314, 105, 'Receiver', 'server', 'srv'] }}
+  wires={['you-srv']}
+  steps={[
+    { title: 'Number the pieces', text: 'TCP cuts your data into pieces and numbers them, so the other side knows where each one belongs.', on: ['you'], say: [[120, 40, '1', 'you'], [160, 40, '2', 'you'], [200, 40, '3', 'you']] },
+    { title: 'Piece 2 gets lost', text: 'A busy router dropped it. The network won’t tell anyone. That’s normal.', on: ['you', 'srv'], wires: ['you-srv'], off: ['you-srv'], tone: 'you', say: [[110, 62, '3', 'you'], [180, 62, '2', 'bad'], [250, 62, '1', 'you']] },
+    { title: 'The receiver asks for what’s missing', text: 'It has 1 and 3, so it keeps saying “I’m still waiting for 2”. It holds 3 until then.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[180, 62, 'Next I need: 2', 'srv']] },
+    { title: 'Piece 2 is sent again', text: 'Only the missing piece goes again.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', say: [[180, 62, '2', 'you']] },
+    { title: 'The program gets 1, 2, 3', text: 'In order, with nothing missing. The app never knew there was a problem, only a short delay.', on: ['srv'], say: [[232, 40, '1', 'srv'], [272, 40, '2', 'srv'], [312, 40, '3', 'srv']] },
+  ]} />
+
+IP only promises to try. Packets can be lost, repeated, damaged or arrive out of order. The **transport layer** sits on top and decides what to do about that. There are two classic choices.
+
+<Grid items={[
+  ['TCP', 'you', ['Like a phone call: connect first', 'Everything arrives, in order', 'Slows down when the network is busy', 'Web pages, APIs, databases, email']],
+  ['UDP', 'dns', ['Like a postcard: just send it', 'May be lost, repeated or out of order', 'No setup, very little overhead', 'DNS, voice and video calls, games']],
+]} />
+
+## Opening: the three-way handshake
+
+TCP numbers every **byte**, not every packet. Each side picks its own random-looking starting number, and the handshake is how they swap them.
+
+<Seq actors={[['Client', 'you'], ['Server', 'srv']]} msgs={[
+  [0, 1, 'SYN', 'My numbers start at 1000', 'you'],
+  [1, 0, 'SYN-ACK', 'Got it, next 1001. Mine start at 5000', 'srv'],
+  [0, 1, 'ACK', 'Got it, next 5001', 'you'],
+  { bar: 'Connected, both directions', tone: 'mid' },
+]} cap="An ACK number always means “the next byte I expect”. That’s why it’s one more than what was received." />
+
+It takes **one round trip** before the client can send real data. If the server is 150 ms away, that’s 150 ms gone. It’s the main reason connections get reused.
+
+Why not two messages? The official reason is old duplicates. A delayed SYN from a past connection might turn up, and the server can’t tell. The third message lets the client confirm, or say “I didn’t ask for this”.
+
+## Sending: numbers, ACKs and retries
+
+A normal packet on Ethernet carries up to 1,500 bytes. Take away 20 for the IPv4 header and 20 for the TCP header, and 1,460 are left for your data. Here are three full segments, with the second one lost:
+
+<Seq actors={[['Sender', 'you'], ['Receiver', 'srv']]} msgs={[
+  [0, 1, 'Bytes 1 to 1460', '', 'you'],
+  [0, 1, 'Bytes 1461 to 2920', '', 'you', 'lost'],
+  [0, 1, 'Bytes 2921 to 4380', '', 'you'],
+  [1, 0, 'ACK 1461', 'I still need byte 1461', 'srv'],
+  [0, 1, 'Bytes 1461 to 2920 again', '', 'you'],
+  [1, 0, 'ACK 4381', 'Now I have everything up to 4380', 'srv'],
+]} cap="Simplified. Real options usually cut the space for data slightly below 1,460 bytes." />
+
+The sender spots a loss in two ways:
+
+- **Repeated ACKs.** The classic rule is that three duplicates of the same ACK mean a packet was lost, so it resends at once. This is **fast retransmit**.
+- **Silence.** If no ACK arrives within a timeout, it resends, and waits longer each time.
+
+### It’s a stream, not messages
+
+TCP delivers bytes, with no idea where your messages begin or end. Two sends can arrive as one read, or one send as several. Protocols on top have to mark the edges themselves. HTTP/1.1 uses a blank line and `Content-Length` (or chunks).
+
+## Not too fast: two brakes
+
+How much can be sent before waiting for an ACK? Two limits apply, and the sender obeys the smaller one.
+
+<Grid items={[
+  ['Flow control', 'srv', ['Protects the receiver', 'Every ACK says how much room is left: the receive window', 'Window of zero means “stop for now”']],
+  ['Congestion control', 'you', ['Protects the network', 'The sender guesses, and watches for loss or delay', 'Speeds up gently, backs off when there’s trouble']],
+]} />
+
+A new connection doesn’t know how fast the network is, so it starts small and roughly **doubles every round trip**. This is called **slow start**, though it speeds up quickly.
+
+<Bars unit="KB" rows={[
+  ['Round trip 1', [['15', 15, 'you']]],
+  ['Round trip 2', [['29', 29, 'you']]],
+  ['Round trip 3', [['58', 58, 'you']]],
+  ['Round trip 4', [['117', 117, 'you']]],
+]} cap="Starting from 10 segments of 1,460 bytes, the usual default on Linux. Doubling stops at a threshold or at the first sign of loss." />
+
+So short downloads never reach full speed, and a fresh connection is slower than a warm one. That’s a second reason to reuse connections.
+
+## Closing
+
+Each direction closes separately. “I’m done talking” is a **FIN**.
+
+<Seq actors={[['Client', 'you'], ['Server', 'srv']]} msgs={[
+  [0, 1, 'FIN', 'I’m done sending', 'you'],
+  [1, 0, 'ACK', 'Okay', 'srv'],
+  [1, 0, 'FIN', 'I’m done too', 'srv'],
+  [0, 1, 'ACK', 'Okay, bye', 'you'],
+  { bar: 'Client waits a while in TIME_WAIT', tone: 'dns' },
+]} cap="The middle two are often sent together as one packet." />
+
+Whoever closes first stays in **TIME_WAIT** for a while. It does two things: it can repeat the last ACK if that got lost, and it stops late packets from leaking into a new connection that uses the same addresses and ports. The spec says four minutes. Linux uses 60 seconds.
+
+A service that opens and closes thousands of connections a second can pile up sockets in TIME_WAIT and run out of local ports. The cure is to reuse connections with a **connection pool**.
+
+There’s also a rude way to hang up: **RST**, or reset. It means “this connection doesn’t exist” and ends it immediately.
+
+### Refused or timed out?
+
+These two errors look alike and mean different things.
+
+<Grid items={[
+  ['Connection refused', 'bad', ['The machine answered with RST', 'It’s up, but nothing is listening on that port', 'Is the app running? Is the port right?']],
+  ['Connection timed out', 'dns', ['Nobody answered at all', 'Often a firewall silently dropping packets', 'Or a wrong address, or the machine is down']],
+]} />
+
+## UDP
+
+UDP adds almost nothing to IP: ports, a length and a checksum, in an 8-byte header. There’s no handshake, no numbering, no resending and no slowing down. Each send is one self-contained message, called a **datagram**.
+
+Why would anyone want that? Because sometimes **late is worse than lost**. In a video call, a missing 20 ms of sound is a tiny click. Waiting for it to be sent again would freeze the call.
+
+With TCP, one lost packet holds up everything behind it, even if the rest has arrived. That’s **head-of-line blocking**, and you’ll meet it again in lesson 7.
+
+UDP is also a base to build on. **QUIC**, which carries HTTP/3, runs over UDP and adds its own reliability and encryption.
+
+<Note>
+**A common mix-up:** “video uses UDP” is only half true. Live calls usually do. Watching YouTube or Netflix is ordinary HTTP downloading, over TCP or QUIC, because a few seconds of buffering is fine there.
+</Note>
+
+## Side by side
+
+| | TCP | UDP |
+|---|---|---|
+| Setup | Handshake, one round trip | None |
+| Delivery | Resends what’s lost | Best effort |
+| Order | Kept | Not kept |
+| Speed control | Yes | Up to the app |
+| Unit | Stream of bytes | Separate messages |
+| Header | 20 bytes or more | 8 bytes |
+
+## See it yourself
+
+```
+# TCP connections and their states (Linux)
+ss -tan
+
+# the same on Mac and Windows
+netstat -an
+
+# can I open a TCP connection to this port?
+nc -vz example.com 443
+```
+
+Look for ESTABLISHED, LISTEN and TIME_WAIT in the list.
+
+## Say it in an interview
+
+<Say>
+“TCP is connection-oriented and reliable. It starts with a three-way handshake, numbers every byte, acknowledges what arrives and resends what doesn’t. It also has flow control, so it doesn’t overwhelm the receiver, and congestion control, so it doesn’t overwhelm the network.
+
+UDP is connectionless. It just sends datagrams, with no guarantee of delivery or order. I’d use TCP when every byte matters, like an API or a database, and UDP when low delay matters more than the odd loss, like a voice call. HTTP/3 runs on QUIC, which builds reliability on top of UDP.”
+</Say>
+
+## Check yourself
+
+<Q q="What’s the difference between flow control and congestion control?">Flow control protects the receiver, using the window it advertises. Congestion control protects the network in between, using the sender’s own estimate.</Q>
+<Q q="The client sends SYN and gets RST back. What happened?">The machine is reachable, but nothing is listening on that port (or something actively rejected it). You’d see “connection refused”.</Q>
+<Q q="Why does a server show thousands of connections in TIME_WAIT? Is that bad?">It’s closing lots of short connections itself. It’s normal and cheap in itself. It becomes a problem when you run out of local ports for new outgoing connections, and reusing connections solves it.</Q>
+<Q q="You send two messages over TCP and the other side reads them as one. Is that a bug?">Not in TCP. It’s a byte stream with no message edges. Your protocol needs its own, such as a length in front of each message.</Q>

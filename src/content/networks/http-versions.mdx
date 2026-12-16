@@ -1,0 +1,135 @@
+---
+n: 7
+title: HTTP/1.1, HTTP/2 and HTTP/3
+short: What each version fixed, and what it didn’t
+part: The web
+minutes: 25
+intro: The meaning of HTTP has hardly changed in decades. What changed is how the messages travel. Each version fixed the biggest delay left by the one before.
+sources:
+  - ['RFC 9112: HTTP/1.1', 'https://www.rfc-editor.org/rfc/rfc9112']
+  - ['RFC 9113: HTTP/2', 'https://www.rfc-editor.org/rfc/rfc9113']
+  - ['RFC 9114: HTTP/3', 'https://www.rfc-editor.org/rfc/rfc9114']
+  - ['RFC 9000: QUIC', 'https://www.rfc-editor.org/rfc/rfc9000']
+  - ['MDN: connection management in HTTP/1.x', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Connection_management_in_HTTP_1.x']
+  - ['AWS: idle timeouts and 502 errors', 'https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html']
+  - ['Linux: TCP keepalive defaults', 'https://www.kernel.org/doc/html/latest/networking/ip-sysctl.html']
+---
+
+<Walk label="Loading three files with each HTTP version" h={190}
+  nodes={{ you: [46, 100, 'Browser', 'laptop', 'you'], srv: [314, 100, 'Server', 'server', 'srv'] }}
+  wires={['you-srv']}
+  steps={[
+    { title: 'HTTP/1.1: one at a time', text: 'Files travel right to left here. On one connection, the second file waits until the first has fully arrived. One slow answer holds up the rest.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[100, 54, 'A', 'srv'], [134, 54, 'A', 'srv'], [186, 54, 'then B', 'mid'], [252, 54, 'then C', 'mid']] },
+    { title: 'HTTP/1.1’s workaround', text: 'Browsers open about six connections to each site. It helps, but each one needs its own handshakes and starts slowly.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[180, 22, 'connection 1: A', 'srv'], [180, 50, 'connection 2: B', 'you'], [180, 78, 'connection 3: C', 'dns']] },
+    { title: 'HTTP/2: mixed together', text: 'Files are cut into small frames and share one connection. Nobody waits for a whole file to finish.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[95, 54, 'A', 'srv'], [129, 54, 'B', 'you'], [163, 54, 'C', 'dns'], [197, 54, 'A', 'srv'], [231, 54, 'B', 'you'], [265, 54, 'C', 'dns']] },
+    { title: 'HTTP/2’s weak spot', text: 'Lose one packet and TCP holds back everything after it, for all the files, until it’s resent.', on: ['you', 'srv'], wires: ['you-srv'], off: ['you-srv'], tone: 'srv', say: [[112, 54, 'A lost', 'bad'], [180, 54, 'B waits', 'mid'], [248, 54, 'C waits', 'mid']] },
+    { title: 'HTTP/3: separate lanes', text: 'It runs on QUIC, which knows the files are separate. If a piece of A is lost, only A waits.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[112, 54, 'A waits', 'mid'], [180, 54, 'B fine', 'you'], [248, 54, 'C fine', 'dns']] },
+  ]} />
+
+All three versions share the same methods, headers and status codes. Your code rarely has to care which one is in use.
+
+## HTTP/1.1
+
+The first versions of HTTP opened a new TCP connection for every request. HTTP/1.1 (1997) made connections **persistent** by default: keep it open and use it again.
+
+But requests on a connection still take turns. If the first answer is slow, everything behind it waits. That’s **head-of-line blocking**, like being stuck behind someone slow at a till.
+
+HTTP/1.1 did allow **pipelining**, which means sending several requests without waiting. The answers still had to come back in order, so the problem stayed, and browsers don’t use it. Instead they open several connections, commonly **six per host**.
+
+## HTTP/2
+
+HTTP/2 (2015) keeps one connection and splits it into **streams**. Each request and its response get a stream. The data is cut into **frames**, each labelled with its stream number, and frames from different streams can be mixed.
+
+<Term lines={[['srv', 'stream 1   headers of A'], ['you', 'stream 3   headers of B'], ['srv', 'stream 1   data of A'], ['dns', 'stream 5   headers of C'], ['you', 'stream 3   data of B, end'], ['srv', 'stream 1   data of A, end'], ['dns', 'stream 5   data of C, end']]} cap="One connection, three answers at once. Streams started by the client have odd numbers." />
+
+What you get:
+
+- **Multiplexing:** many requests at the same time on one connection.
+- **Header compression (HPACK):** the same cookies and headers aren’t sent in full every time.
+- **Binary framing:** quicker and less ambiguous to parse than text.
+
+What’s left is that TCP knows nothing about streams. To TCP it’s one line of bytes, so one lost packet stalls **every** stream. On a poor mobile network, a single HTTP/2 connection can even do worse than six HTTP/1.1 ones.
+
+In practice browsers only use HTTP/2 over HTTPS. The two sides agree on the version during the TLS handshake, using an extension called **ALPN**, so it costs no extra time.
+
+## HTTP/3 and QUIC
+
+You can’t fix TCP easily, because it’s built into every operating system and many network devices. So **QUIC** was built on top of UDP instead. UDP is only the carrier. QUIC does its own numbering, resending and congestion control.
+
+<Grid items={[
+  ['Independent streams', 'srv', ['A lost packet only delays the streams whose data was in it']],
+  ['Faster start', 'you', ['Connection and encryption are set up together', 'One round trip, or none if you’ve been there before']],
+  ['Survives a network switch', 'dns', ['Connections have an id that isn’t tied to your IP address', 'Walk from Wi-Fi to mobile data and it can carry on']],
+  ['Always encrypted', 'lock', ['TLS 1.3 is built in. There’s no unencrypted QUIC']],
+]} />
+
+### Waiting before the first request
+
+<Bars unit="round trips" rows={[
+  ['HTTP/2 with TLS 1.2', [['TCP', 1, 'you'], ['TLS', 2, 'lock']]],
+  ['HTTP/2 with TLS 1.3', [['TCP', 1, 'you'], ['TLS', 1, 'lock']]],
+  ['HTTP/3, first visit', [['QUIC', 1, 'srv']]],
+]} cap="On a 100 ms connection, HTTP/3 saves 100 ms compared with HTTP/2 and TLS 1.3. On a return visit it can send the request straight away." />
+
+### How does the browser know?
+
+It often starts with HTTP/2. The response includes `Alt-Svc: h3=":443"`, which means “I also speak HTTP/3 here”. The browser remembers that for next time. A DNS **HTTPS record** can say so even earlier. Some company networks block UDP, and then the browser simply stays on HTTP/2.
+
+## Side by side
+
+| | 1.1 | 2 | 3 |
+|---|---|---|---|
+| Runs on | TCP | TCP | QUIC over UDP |
+| Format | Text | Binary | Binary |
+| Parallel requests | Several connections | Streams | Streams |
+| One lost packet stalls | That connection | All streams | Only affected streams |
+| Header compression | None | HPACK | QPACK |
+| Encryption | Optional | In practice, yes | Always |
+
+## Keep-alive, timeouts and pools
+
+Keeping connections open saves handshakes, but somebody has to decide when to close an idle one. This causes real bugs.
+
+<Seq actors={[['Balancer', 'dns'], ['App', 'srv']]} msgs={[
+  { bar: 'Idle for a while…', tone: 'mid' },
+  [1, 0, 'FIN', 'App: idle too long, closing', 'srv'],
+  [0, 1, 'GET /orders', 'Sent at the same moment', 'dns'],
+  [1, 0, 'RST', 'That connection is gone', 'srv'],
+  { bar: 'The user sees a random 502', tone: 'bad' },
+]} cap="The fix: make the app’s idle timeout longer than the load balancer’s, so the balancer is always the one to close." />
+
+Two things share a name:
+
+- **HTTP keep-alive** means reusing a connection for more requests.
+- **TCP keepalive** means sending tiny probes to see if the other side is still there. On Linux, if a program turns it on, the first probe goes out after two hours by default.
+
+On the calling side, use a **connection pool**: a set of open connections that requests borrow and return. Set three timeouts: how long to wait for a free connection, to connect, and to get a response. Without them, one slow service can tie up all your threads.
+
+## See it yourself
+
+```
+# which version did we use?
+curl -sI -o /dev/null \
+  -w '%{http_version}\n' \
+  https://example.com
+
+# force HTTP/1.1
+curl --http1.1 -v https://example.com
+```
+
+In your browser’s Network tab, right-click the column headings and turn on **Protocol**. You’ll see `h2` and `h3`.
+
+## Say it in an interview
+
+<Say>
+“HTTP/1.1 keeps connections open but handles one request at a time on each, so browsers open several. HTTP/2 multiplexes many streams over one TCP connection and compresses headers. That removes blocking at the HTTP level, but a lost packet still stalls every stream, because TCP delivers bytes in order.
+
+HTTP/3 runs on QUIC over UDP. Streams are independent, so a loss only affects the streams it touches. The transport and TLS handshakes are combined into one round trip, and connections can survive a change of network.”
+</Say>
+
+## Check yourself
+
+<Q q="Does HTTP/2 remove head-of-line blocking?">At the HTTP level, yes. At the TCP level, no: one lost packet still holds up every stream. HTTP/3 fixes that part.</Q>
+<Q q="HTTP/3 uses UDP. Doesn’t that make it unreliable?">No. QUIC adds numbering, acknowledgements and resending on top of UDP. UDP is only used to get packets across existing networks.</Q>
+<Q q="Users see rare, random 502s, and the app’s logs show nothing. What might it be?">The app may be closing idle connections just as the load balancer reuses one. Make the app’s keep-alive timeout longer than the balancer’s idle timeout.</Q>
+<Q q="With HTTP/2, is it still worth joining all your JavaScript into one file?">Much less than before. Many small requests are cheap now. Some bundling still helps, because files compress better together and each request still has a cost.</Q>

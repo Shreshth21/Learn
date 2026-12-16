@@ -1,0 +1,199 @@
+---
+n: 2
+title: IP, subnets, ports and NAT
+short: How one computer finds another
+part: The basics
+minutes: 30
+intro: Every message needs an address. This lesson shows how addresses work, how networks are split up, and how a whole house shares one public address.
+sources:
+  - ['RFC 791: IPv4', 'https://www.rfc-editor.org/rfc/rfc791']
+  - ['RFC 8200: IPv6', 'https://www.rfc-editor.org/rfc/rfc8200']
+  - ['RFC 1918: private addresses', 'https://www.rfc-editor.org/rfc/rfc1918']
+  - ['RFC 4632: CIDR', 'https://www.rfc-editor.org/rfc/rfc4632']
+  - ['RFC 6335: port ranges', 'https://www.rfc-editor.org/rfc/rfc6335']
+  - ['RFC 3022: NAT', 'https://www.rfc-editor.org/rfc/rfc3022']
+  - ['RFC 826: ARP', 'https://www.rfc-editor.org/rfc/rfc826']
+  - ['AWS: subnet sizes and reserved addresses', 'https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html']
+---
+
+<Walk label="How NAT lets a home share one public address"
+  nodes={{ you: [46, 50, 'Laptop', 'laptop', 'you'], ph: [46, 170, 'Phone', 'phone', 'you'], r: [178, 110, 'Router', 'router', 'mid'], srv: [314, 110, 'Server', 'server', 'srv'] }}
+  wires={['you-r', 'ph-r', 'r-srv']}
+  steps={[
+    { title: 'Your laptop sends a packet', text: 'Its own address is 192.168.1.5. That address only means something inside your home.', on: ['you', 'r'], wires: ['you-r'], tone: 'you', say: [[176, 48, 'From 192.168.1.5 : 51000', 'you']] },
+    { title: 'The router swaps the address', text: 'It puts its own public address on the packet, picks a port, and writes down who it was for.', on: ['r'], say: [[180, 66, 'Note: port 40001 = laptop', 'mid']] },
+    { title: 'The server sees the router', text: 'As far as the server knows, it’s talking to 203.0.113.7. It never sees 192.168.1.5.', on: ['r', 'srv'], wires: ['r-srv'], tone: 'you', say: [[258, 62, 'From 203.0.113.7 : 40001', 'you']] },
+    { title: 'The reply comes back', text: 'The server answers the public address and port it saw.', on: ['r', 'srv'], wires: ['r-srv'], tone: 'srv', say: [[258, 62, 'To 203.0.113.7 : 40001', 'srv']] },
+    { title: 'The router delivers it', text: 'It looks up port 40001 in its notes, puts your laptop’s address back and passes it on.', on: ['you', 'r'], wires: ['you-r'], tone: 'srv', say: [[176, 48, 'To 192.168.1.5 : 51000', 'srv']] },
+  ]} cap="This is NAT, network address translation. It’s happening right now if you’re on home Wi-Fi." />
+
+Don’t worry if the numbers look odd. By the end of this lesson each one will make sense.
+
+## An IP address
+
+An IP address says where a device is on the network, so packets can be sent to it. There are two versions in use.
+
+<Grid items={[
+  ['IPv4', 'mid', ['Looks like 192.168.1.5', 'Four numbers, each 0 to 255', '32 bits, about 4.3 billion addresses', 'Ran out of fresh addresses, so they’re shared']],
+  ['IPv6', 'mid', ['Looks like 2001:db8::5', 'Up to eight groups of hex digits', '128 bits, so effectively no shortage', 'A :: stands for a run of zero groups']],
+]} />
+
+Why 0 to 255? Each of the four numbers is 8 bits, and 8 bits can hold 256 different values.
+
+### Public and private
+
+A **public** address is unique on the internet. A **private** address is only unique inside one network, so millions of homes can all use 192.168.1.5 at once. Three ranges are set aside for private use:
+
+| Range | Size | Often seen in |
+|---|---|---|
+| 10.0.0.0 to 10.255.255.255 | 16.7 million | Companies, clouds |
+| 172.16.0.0 to 172.31.255.255 | 1 million | Docker, clouds |
+| 192.168.0.0 to 192.168.255.255 | 65,536 | Home Wi-Fi |
+
+Routers on the public internet don’t carry packets to private addresses. That’s why NAT is needed.
+
+### Special ones worth knowing
+
+| Address | Meaning |
+|---|---|
+| `127.0.0.1` | This same machine, also called localhost |
+| `0.0.0.0` | As a listening address: every network interface on this machine |
+| `169.254.x.x` | Self-assigned, usually because no address was handed out. Clouds also use 169.254.169.254 for instance metadata |
+
+A classic bug: your app listens on `127.0.0.1` inside a container, so nothing outside the container can reach it. Listening on `0.0.0.0` fixes it.
+
+## Subnets: splitting a network
+
+A **subnet** is a group of addresses that belong together. The slash in `192.168.1.0/24` says how many bits, from the left, are the **network part**. The bits that are left number the devices.
+
+<Parts parts={[
+  ['192.168.1', 'lock', 'Network part, 24 bits.', 'The same for everyone in this subnet.'],
+  ['.5', 'you', 'Device part, 8 bits.', 'Different for each device.'],
+  ['/24', null, 'The prefix length.', 'How many bits belong to the network.'],
+]} cap="Think of a postal address: the network part is the street, the device part is the house number." />
+
+This slash style is called **CIDR** notation. You’ll also see the same thing written as a subnet mask: `/24` is `255.255.255.0`.
+
+### How many addresses?
+
+Take the bits that are left and raise 2 to that power. A `/24` leaves 32 − 24 = 8 bits, and 2⁸ is 256.
+
+| Prefix | Addresses | Handy to remember |
+|---|---|---|
+| /32 | 1 | One exact address |
+| /28 | 16 | Smallest subnet AWS allows |
+| /26 | 64 | A quarter of a /24 |
+| /24 | 256 | Last number is free |
+| /16 | 65,536 | Last two numbers are free |
+| /8 | 16.7 million | Last three numbers are free |
+
+A **bigger slash means a smaller network**. Each step up halves it.
+
+In an ordinary IPv4 subnet, two addresses can’t be given to devices: the first names the network and the last is **broadcast**, meaning “everyone here”. So a /24 has 254 usable addresses. AWS keeps five in every subnet, leaving 251.
+
+### Worked example
+
+Which subnet is `192.168.1.130/26` in? A /26 has 64 addresses, so the blocks start at 0, 64, 128 and 192.
+
+<Hops items={[
+  ['192.168.1.0 to .63', 'Not here: 130 is too big.'],
+  ['192.168.1.64 to .127', 'Still too small.'],
+  ['192.168.1.128 to .191', '130 is in here, so the subnet is 192.168.1.128/26. Devices can use .129 to .190.', 'srv'],
+  ['192.168.1.192 to .255', 'Past it.'],
+]} />
+
+That’s the whole trick: find the block size, count up in blocks, see where your number lands.
+
+## Getting from here to there
+
+When your laptop has a packet to send, it asks one question: **is the destination in my subnet?**
+
+<Grid items={[
+  ['Yes, same subnet', 'you', ['Send it directly', 'First find the device’s MAC address with ARP: “Who has 192.168.1.9?”', 'Then put it on the Wi-Fi or cable']],
+  ['No, somewhere else', 'mid', ['Send it to the default gateway', 'At home, that’s your router', 'The router passes it towards the destination']],
+]} />
+
+A **MAC address** is the hardware address of a network card. It’s only used to reach the next device on the same local network. The IP address says where the packet is going in the end. At every hop the MAC addresses change, while the destination IP stays the same (unless NAT rewrites it).
+
+Each router has a **route table**: a list of ranges and where to send them. If several match, the **most specific one wins**, meaning the longest prefix.
+
+| Destination | Send to | For 10.0.5.20 |
+|---|---|---|
+| 0.0.0.0/0 | Internet | Matches everything |
+| 10.0.0.0/16 | Office network | Matches |
+| 10.0.5.0/24 | Lab network | Matches, and wins |
+
+`0.0.0.0/0` covers every IPv4 address, so it’s the **default route**: use it when nothing better matches.
+
+Every packet also has a **TTL** (hop limit in IPv6) that goes down by one at each router. At zero the packet is dropped, so a routing mistake can’t make it circle forever. This isn’t the DNS TTL; they only share a name.
+
+## Ports: which program?
+
+The IP address gets a packet to the right computer. The **port** gets it to the right program on that computer. If the address is the house, the port is the person inside that the letter is for.
+
+A port is a number from 0 to 65535.
+
+| Port | Used by |
+|---|---|
+| 22 | SSH |
+| 53 | DNS |
+| 80 / 443 | HTTP / HTTPS |
+| 3306 | MySQL |
+| 5432 | PostgreSQL |
+| 6379 | Redis |
+| 27017 | MongoDB |
+
+Servers listen on a known port. Your side uses a temporary one, called an **ephemeral port**, picked automatically for each connection.
+
+### Why one port can serve thousands of people
+
+A TCP connection is identified by four things together, plus the protocol:
+
+<Term lines={[['you', 'You      198.51.100.4:51000'], ['srv', 'Server   203.0.113.10:443']]} cap="Change any one of the four and it’s a different connection." />
+
+So a server can hold a huge number of connections on port 443 alone, because each visitor has a different address or port. An IP address and port together are often called a **socket address**.
+
+## NAT, again
+
+Go back to the picture at the top and it should now be clear. The router keeps a table like this:
+
+| Inside | Outside | Talking to |
+|---|---|---|
+| 192.168.1.5 : 51000 | 203.0.113.7 : 40001 | 203.0.113.10 : 443 |
+| 192.168.1.8 : 51000 | 203.0.113.7 : 40002 | 203.0.113.10 : 443 |
+
+Two devices can even use the same inside port, because the router gives each its own outside port. This form, which also changes ports, is sometimes called **PAT**.
+
+NAT has a side effect: if someone outside starts a connection, the router has no note for it, so it normally has nowhere to send it. That’s why you need **port forwarding** to host something at home. It’s not a replacement for a firewall, though.
+
+Many mobile and home providers do NAT again on their side, so customers share public addresses. That’s **carrier-grade NAT**, and it’s why blocking one IP address can block many innocent people.
+
+## See it yourself
+
+```
+# your addresses (Mac: ifconfig, Windows: ipconfig)
+ip addr
+
+# your route table (Mac: netstat -rn)
+ip route
+
+# your public address, as a website sees it
+curl ifconfig.me
+```
+
+Compare the first and the last. At home they should differ: the first is private, the last is your router’s or your provider’s.
+
+## Say it in an interview
+
+<Say>
+“An IP address identifies a host, and a port identifies a program on it. CIDR notation like 10.0.1.0/24 says how many leading bits are the network part, so a /24 has 256 addresses.
+
+To send a packet, a host checks if the destination is in its own subnet. If it is, it uses ARP to get the MAC address and sends it directly. If not, it sends it to the default gateway, and routers forward it using the longest matching prefix. NAT lets many private addresses share one public address by rewriting the address and port and remembering the mapping.”
+</Say>
+
+## Check yourself
+
+<Q q="How many addresses are in a /26? How many can devices use?">2⁶ = 64 addresses. In an ordinary subnet 62 are usable. In AWS it’s 59, because five are reserved.</Q>
+<Q q="Are 10.0.5.20 and 10.0.6.20 in the same subnet?">With /24, no: 10.0.5 and 10.0.6 are different networks. With /16, yes: only 10.0 has to match.</Q>
+<Q q="Why can’t a server on the internet send a packet straight to 192.168.1.5?">That’s a private address. Millions of networks use it, and routers on the public internet don’t carry traffic for it.</Q>
+<Q q="Your app works on the machine itself but not from another one. What do you check first?">Whether it’s listening on 127.0.0.1, which only accepts connections from the same machine. After that, check the firewall.</Q>

@@ -1,0 +1,160 @@
+---
+n: 10
+title: Cloud networking
+short: VPCs, security groups, PrivateLink, Kubernetes
+part: In production
+minutes: 35
+intro: A cloud network is the same ideas you already know (subnets, routes, NAT, firewalls), set up with clicks or code instead of cables. The examples use AWS, and other clouds are similar.
+sources:
+  - ['AWS: subnets', 'https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html']
+  - ['AWS: security groups and network ACLs compared', 'https://docs.aws.amazon.com/vpc/latest/userguide/infrastructure-security.html']
+  - ['AWS: how VPC peering works', 'https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-basics.html']
+  - ['AWS: PrivateLink concepts', 'https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html']
+  - ['Kubernetes: services and networking', 'https://kubernetes.io/docs/concepts/services-networking/']
+  - ['Kubernetes: Service types', 'https://kubernetes.io/docs/concepts/services-networking/service/']
+  - ['Kubernetes: network policies', 'https://kubernetes.io/docs/concepts/services-networking/network-policies/']
+  - ['Istio: architecture', 'https://istio.io/latest/docs/ops/deployment/architecture/']
+---
+
+<Walk label="Traffic in a typical VPC" h={262}
+  nodes={{ net: [42, 120, 'Internet', 'cloud', 'mid'], lb: [140, 50, 'Balancer', 'split', 'dns'], nat: [140, 190, 'NAT', 'router', 'dns'], app: [232, 120, 'App', 'server', 'srv'], db: [318, 120, 'Database', 'db', 'lock'] }}
+  wires={['net-lb', 'lb-app', 'app-db', 'app-nat', 'nat-net']}
+  steps={[
+    { title: 'Users come in through one door', text: 'The load balancer sits in a public subnet, with an address the internet can reach.', on: ['net', 'lb'], wires: ['net-lb'], tone: 'you', say: [[258, 46, 'Public subnet', 'dns']] },
+    { title: 'It passes requests to the app', text: 'The app has only a private address. Nobody outside can connect to it directly.', on: ['lb', 'app'], wires: ['lb-app'], tone: 'you', say: [[268, 60, 'Private subnet', 'srv']] },
+    { title: 'Only the app can reach the database', text: 'A firewall rule on the database says: accept port 5432, and only from the app.', on: ['app', 'db'], wires: ['app-db'], tone: 'srv', say: [[276, 60, 'Port 5432 only', 'lock']] },
+    { title: 'The app needs something outside', text: 'To call an outside API, it goes out through a NAT gateway. Replies come back the same way.', on: ['app', 'nat', 'net'], wires: ['app-nat', 'nat-net'], tone: 'srv', say: [[256, 206, 'Out: allowed', 'srv']] },
+    { title: 'Nobody can start from outside', text: 'The NAT gateway only lets in replies. A stranger can’t use it to open a connection to the app.', on: ['net', 'nat'], wires: [], off: ['nat-net'], say: [[256, 206, 'In: not allowed', 'bad']] },
+  ]} />
+
+## The building blocks
+
+A **VPC** (virtual private cloud) is your own private network in the cloud. You choose its address range, such as `10.0.0.0/16`, and split it into subnets.
+
+| Piece | What it is | You met it as |
+|---|---|---|
+| VPC | Your private network | A network with private addresses |
+| Subnet | A slice of it, in one zone | Subnets |
+| Route table | Where traffic goes | Longest prefix wins |
+| Internet gateway | The door to the internet | Your provider’s link |
+| NAT gateway | Lets private machines go out | Your home router |
+| Security group | Firewall around a machine | Firewall |
+
+An **availability zone** is a separate group of data centres. You place copies of everything in at least two, so one failing doesn’t take you down.
+
+### What makes a subnet public?
+
+Nothing but its route table.
+
+<Grid items={[
+  ['Public subnet', 'dns', ['10.0.0.0/16 → local', '0.0.0.0/0 → internet gateway', 'For load balancers']],
+  ['Private subnet', 'srv', ['10.0.0.0/16 → local', '0.0.0.0/0 → NAT gateway, or no such route', 'For apps and databases']],
+]} />
+
+“Local” means “inside this VPC”. A machine in a public subnet also needs a public IP address before the internet can reach it.
+
+## Two firewalls
+
+<Grid items={[
+  ['Security group', 'srv', ['Around a machine', 'Allow rules only', 'Stateful: replies are allowed automatically', 'All rules are considered']],
+  ['Network ACL', 'dns', ['Around a whole subnet', 'Allow and deny rules', 'Stateless: replies need their own rule', 'Rules are checked in number order, first match wins']],
+]} />
+
+**Stateful** means it remembers. If a request was let in, the answer may go out. A stateless firewall treats the answer as a brand new packet. Forgetting that is a classic mistake: you allow port 443 in, but not the ephemeral ports going back out, and everything times out.
+
+Most teams do nearly everything with security groups.
+
+### Point at groups, not addresses
+
+A security group rule can name **another security group** as its source:
+
+<Hops items={[
+  ['Balancer group', 'Accept 443 from anywhere.', 'dns'],
+  ['App group', 'Accept 8080 from the balancer group.', 'srv'],
+  ['Database group', 'Accept 5432 from the app group.', 'lock'],
+]} cap="Add ten more app servers and no rule has to change." />
+
+A security group you create starts with nothing allowed in and everything allowed out.
+
+## Connecting networks
+
+| Way | What it does | Remember |
+|---|---|---|
+| VPC peering | Joins two VPCs directly | Not transitive, ranges can’t overlap |
+| Transit gateway | A hub that many VPCs plug into | For when there are many |
+| PrivateLink | Reaches one service, not a whole network | Ranges may overlap |
+| Site-to-site VPN | Encrypted tunnel to your office, over the internet | Quick to set up |
+| Direct Connect | A private line to AWS | Steady speed, takes time to arrange |
+
+**Not transitive** means: if A is joined to B, and B to C, A still can’t reach C.
+
+### PrivateLink
+
+Say your app must call a service run by another team, or a managed service such as an AI model on Amazon Bedrock. Going over the public internet may not be allowed, which is common in banks.
+
+With PrivateLink, the service shows up **inside your VPC** as a private IP address, called an **interface endpoint**. The traffic stays on the provider’s network.
+
+<Grid items={[
+  ['Peering', 'mid', ['Two networks become neighbours', 'Both sides can start connections, if the firewalls allow it', 'Address ranges must not overlap']],
+  ['PrivateLink', 'lock', ['One service gets a private door', 'The consumer starts the connections', 'Address ranges can overlap']],
+]} />
+
+S3 and DynamoDB also have a **gateway endpoint**. It’s an entry in your route table, isn’t PrivateLink, and has no extra charge. It also saves the cost of sending that traffic through a NAT gateway.
+
+## Networking in Kubernetes
+
+Kubernetes runs your app in **pods**, usually one container each, spread over machines called **nodes**. Its network has one main rule: **every pod gets its own IP address, and any pod can reach any other without NAT**.
+
+But pods come and go, and their addresses change. So you normally don’t call a pod directly. You call a **Service**, which has a steady name and address.
+
+<Walk label="One pod calling another through a Service" h={262}
+  nodes={{ api: [46, 120, 'API pod', 'box', 'you'], svc: [180, 120, 'Service', 'split', 'lock'], a: [314, 34, 'AI pod 1', 'box', 'srv'], b: [314, 120, 'AI pod 2', 'box', 'srv'], c: [314, 206, 'AI pod 3', 'box', 'srv'] }}
+  wires={['api-svc', 'svc-a', 'svc-b', 'svc-c']}
+  steps={[
+    { title: 'Look up the name', text: 'Your Spring Boot pod calls http://ai:8000. The cluster’s DNS turns “ai” into the Service’s address.', on: ['api', 'svc'], wires: ['api-svc'], tone: 'you', say: [[118, 64, 'http://ai:8000', 'you']] },
+    { title: 'A ready pod is chosen', text: 'Traffic to the Service’s address is sent on to one of the pods behind it.', on: ['api', 'svc', 'b'], wires: ['api-svc', 'svc-b'], tone: 'lock', say: [[180, 64, 'AI pod 2', 'lock']] },
+    { title: 'A pod is replaced', text: 'The new one has a new IP address. The Service’s list updates by itself, and your code doesn’t change.', on: ['svc', 'a', 'c'], wires: ['svc-a', 'svc-c'], off: ['svc-b'], tone: 'lock', say: [[180, 64, 'List updated', 'lock']] },
+  ]} />
+
+The full name is `ai.<namespace>.svc.cluster.local`. Inside the same namespace, the short name is enough.
+
+### Service types
+
+| Type | Reachable from | Note |
+|---|---|---|
+| ClusterIP | Inside the cluster only | The default |
+| NodePort | A port on every node | 30000 to 32767 by default |
+| LoadBalancer | Outside, through a cloud load balancer | Usually one balancer per Service |
+
+### Getting HTTP traffic in
+
+One load balancer per Service gets expensive. **Ingress** puts one entry point in front and routes by host and path. It’s still widely used, but its features are frozen, and Kubernetes now recommends its successor, the **Gateway API**.
+
+### Who may talk to whom?
+
+By default, **every pod can talk to every other pod**. A **NetworkPolicy** limits that, for example: “only the API pods may call the AI pods”. It only works if the cluster’s network plugin supports it. If not, you can still create the policy, but it has no effect.
+
+### Service mesh
+
+With many services, you start to want the same things everywhere: encryption between them, retries, and measurements. A **service mesh** such as Istio adds them without touching your code, by routing traffic through small proxies.
+
+It also makes a **canary release** easy: send 5% of traffic to the new version, watch it, then raise the share. The price is more moving parts. With a handful of services you probably don’t need one.
+
+## Zero trust
+
+The old idea was a castle: once you’re inside the company network, you’re trusted. **Zero trust** drops that. Every request has to prove who it’s from and that it’s allowed, wherever it comes from. mTLS between services, short-lived credentials and narrow firewall rules are all parts of it.
+
+## Say it in an interview
+
+<Say>
+“I’d use a VPC across at least two availability zones. Load balancers go in public subnets. App servers and databases go in private ones. Security groups allow only what’s needed: the balancer accepts 443, the app only accepts traffic from the balancer, and the database only from the app.
+
+Outbound traffic goes through a NAT gateway, and I’d reach AWS services through VPC endpoints, so it stays off the public internet. In Kubernetes, services find each other by DNS name through a ClusterIP Service, and NetworkPolicies limit who can call whom.”
+</Say>
+
+## Check yourself
+
+<Q q="What’s the difference between a public and a private subnet?">A public subnet has a route to an internet gateway. A private one doesn’t, so its machines need something like a NAT gateway to reach the internet.</Q>
+<Q q="Security group or network ACL: which is stateful, and why does it matter?">The security group. It allows replies automatically. With a network ACL you have to allow the return traffic yourself.</Q>
+<Q q="A is peered with B, and B with C. Can A reach C?">No. Peering isn’t transitive. Peer A with C too, or use a transit gateway.</Q>
+<Q q="Why call a Service and not a pod’s IP address?">Pods are replaced all the time and get new addresses. The Service’s name and address stay the same, and it spreads traffic over the pods that are ready.</Q>

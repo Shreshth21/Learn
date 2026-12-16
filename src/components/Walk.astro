@@ -1,0 +1,89 @@
+---
+/**
+ * Step-through diagram. Every step is drawn at build time; a small script switches between them.
+ * nodes: { id: [x, y, label, icon, tone] } on a 360×252 canvas.
+ * steps: { title, text, on: [node ids], wires: ['a-b'], tone, dash, off (cut wire), say: [[x, y, text, tone]] }
+ */
+import { FG, type Tone } from '../tones'
+type Node = [number, number, string, Icon, Tone]
+type Icon = 'laptop' | 'phone' | 'book' | 'server' | 'router' | 'shield' | 'cloud' | 'split' | 'db' | 'box' | 'door'
+interface Step { title: string; text: string; on?: string[]; wires?: string[]; tone?: Tone; dash?: boolean; off?: string[]; say?: [number, number, string, Tone][] }
+interface Props { nodes: Record<string, Node>; wires?: string[]; steps: Step[]; label: string; h?: number; cap?: string }
+const { nodes, wires = [], steps, label, h = 252, cap } = Astro.props
+const ICON: Record<Icon, string> = {
+  laptop: 'M-13-11h26v17h-26zM-19 11h38', phone: 'M-8-14h16v28h-16zM-2 9h4', book: 'M-12-13h20a4 4 0 0 1 4 4v22h-20a4 4 0 0 1-4-4zM-5-5h10M-5 2h10',
+  server: 'M-13-13h26v11h-26zM-13 2h26v11h-26zM-7-7.5h.1M-7 7.5h.1', router: 'M-15 1h30v11h-30zM-8 6.5h.1M-1 6.5h.1M8 1v-13M3-8a7 7 0 0 1 10 0',
+  shield: 'M0-14l12 4v8c0 8-5 13-12 16c-7-3-12-8-12-16v-8zM-5 0l4 4l7-8', cloud: 'M-9 10a7 7 0 0 1-1-14a10 10 0 0 1 19-1a7.5 7.5 0 0 1 1 15z',
+  split: 'M-15 0h10M-5 0l12-10h8M-5 0l12 10h8M-5 0h20', db: 'M-11-9a11 4.5 0 1 0 22 0a11 4.5 0 1 0-22 0v18a11 4.5 0 0 0 22 0v-18M-11 0a11 4.5 0 0 0 22 0',
+  box: 'M0-14l13 7v14l-13 7l-13-7v-14zM-13-7l13 7l13-7M0 0v14', door: 'M-9 13v-26h18v26M-14 13h28M4 1h.1',
+}
+const wire = (k: string) => {
+  const [a, b] = k.split('-').map((id) => nodes[id]!)
+  const [x1, y1] = a!, [x2, y2] = b!
+  if (Math.abs(x1 - x2) < 40) { const s = Math.sign(y2 - y1); return `M${x1} ${y1 + s * (s > 0 ? 50 : 28)}L${x2} ${y2 - s * (s > 0 ? 28 : 50)}` }
+  const s = Math.sign(x2 - x1), m = (x1 + x2) / 2
+  return `M${x1 + s * 32} ${y1}C${m} ${y1} ${m} ${y2} ${x2 - s * 32} ${y2}`
+}
+const mid = (k: string) => { const [a, b] = k.split('-').map((id) => nodes[id]!); return [(a![0] + b![0]) / 2, (a![1] + b![1]) / 2] as const }
+const all = [...new Set([...wires, ...steps.flatMap((s) => s.wires ?? [])])]
+const width = (t: string) => t.length * 6.35 + 20
+---
+<figure class="fig walk" data-walk aria-label={label}>
+  <div class="steps">
+    {steps.map((s, i) => (
+      <div class:list={['step', { on: i === 0 }]} data-step>
+        <svg viewBox={`0 0 360 ${h}`} role="img" aria-label={`Step ${i + 1}: ${s.title}`}>
+          {all.map((k) => { const on = s.wires?.includes(k); return <path d={wire(k)} fill="none" stroke={on ? FG[s.tone ?? 'you'] : 'var(--wire)'} stroke-width={on ? 2.6 : 1.6} stroke-linecap="round" stroke-dasharray={on && s.dash ? '2 6' : undefined} opacity={on ? 1 : 0.7} /> })}
+          {s.off?.map((k) => { const [x, y] = mid(k); return <path d={`M${x - 8} ${y - 8}l16 16m0-16l-16 16`} stroke="var(--bad)" stroke-width="3.4" stroke-linecap="round" /> })}
+          {Object.entries(nodes).map(([id, [x, y, name, icon, tone]]) => { const on = s.on?.includes(id); return (
+            <g opacity={on ? 1 : 0.42} transform={`translate(${x} ${y})`}>
+              <rect x="-29" y="-25" width="58" height="50" rx="14" fill="var(--raise)" /><rect x="-29" y="-25" width="58" height="50" rx="14" fill={on ? FG[tone] : 'none'} fill-opacity=".16" stroke={on ? FG[tone] : 'var(--wire)'} stroke-width="1.6" />
+              <path d={ICON[icon]} fill="none" stroke={on ? FG[tone] : 'var(--mute)'} stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+              <text y="41" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">{name}</text>
+            </g>) })}
+          {s.say?.map(([x, y, t, tone]) => <g><rect x={x - width(t) / 2} y={y - 12} width={width(t)} height="24" rx="12" fill={FG[tone]} /><text x={x} y={y + 4.2} text-anchor="middle" font-size="12" font-weight="650" fill="var(--bg)">{t}</text></g>)}
+        </svg>
+        <div class="say"><p class="t">{i + 1}. {s.title}</p><p class="d">{s.text}</p></div>
+      </div>
+    ))}
+  </div>
+  <div class="ctl"><button class="btn quiet" data-back disabled>Back</button><div class="dots" aria-hidden="true">{steps.map((_, i) => <i class:list={{ on: i === 0 }} />)}</div><button class="btn" data-next>Next</button></div>
+  {cap && <figcaption class="cap">{cap}</figcaption>}
+</figure>
+<style>
+  .walk { padding: 0; overflow: hidden; }
+  .steps { display: grid; }
+  .step { grid-area: 1/1; visibility: hidden; display: flex; flex-direction: column; }
+  .step.on { visibility: visible; }
+  .step svg { background: var(--stage); }
+  .say { padding: 16px 18px 0; }
+  .t { margin: 0 0 6px; color: var(--text); font-weight: 650; font-size: 18px; line-height: 1.3; }
+  .d { margin: 0; font-size: 16px; line-height: 1.52; }
+  .ctl { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 18px; }
+  .dots { display: flex; gap: 7px; }
+  .dots i { width: 8px; height: 8px; border-radius: 8px; background: var(--line); }
+  .dots i.on { background: var(--you); }
+  .cap { padding: 0 18px 18px; margin: 0; }
+  @media (min-width: 1000px) {
+    .step { display: grid; grid-template-columns: 1.3fr 1fr; }
+    .say { padding: 26px 24px 8px; }
+    .ctl { padding: 16px 24px; border-top: 1px solid var(--line); }
+  }
+</style>
+<script>
+  document.querySelectorAll<HTMLElement>('[data-walk]').forEach((w) => {
+    const steps = [...w.querySelectorAll<HTMLElement>('[data-step]')], dots = [...w.querySelectorAll('.dots i')]
+    const back = w.querySelector<HTMLButtonElement>('[data-back]')!, next = w.querySelector<HTMLButtonElement>('[data-next]')!
+    let k = 0
+    const go = (n: number) => {
+      k = (n + steps.length) % steps.length
+      steps.forEach((s, i) => { s.classList.toggle('on', i === k); s.setAttribute('aria-hidden', String(i !== k)) })
+      dots.forEach((d, i) => d.classList.toggle('on', i <= k))
+      back.disabled = k === 0
+      next.textContent = k === steps.length - 1 ? 'Again' : 'Next'
+    }
+    back.onclick = () => go(k - 1)
+    next.onclick = () => go(k + 1)
+    go(0)
+  })
+</script>

@@ -1,0 +1,163 @@
+---
+n: 6
+title: HTTPS and TLS
+short: Certificates, keys and the handshake
+part: The web
+minutes: 30
+intro: How can you and a server you’ve never met agree on a secret, while strangers read every message? That’s the trick behind the padlock, and it’s less magical than it sounds.
+sources:
+  - ['RFC 9846: TLS 1.3 (July 2026, replaces RFC 8446)', 'https://www.rfc-editor.org/rfc/rfc9846']
+  - ['RFC 8996: retiring TLS 1.0 and 1.1', 'https://www.rfc-editor.org/rfc/rfc8996']
+  - ['RFC 5280: certificates', 'https://www.rfc-editor.org/rfc/rfc5280']
+  - ['RFC 6797: HSTS', 'https://www.rfc-editor.org/rfc/rfc6797']
+  - ['DigiCert: certificate lifetimes from 2026 to 2029', 'https://www.digicert.com/faq/tls-ssl-certificate-validity']
+---
+
+<Walk label="The TLS 1.3 handshake" h={206}
+  nodes={{ you: [46, 110, 'You', 'laptop', 'you'], srv: [314, 110, 'Server', 'server', 'srv'] }}
+  wires={['you-srv']}
+  steps={[
+    { title: 'Hello, here’s my half', text: 'You send the encryption methods you support and your public “key share”. Anyone can see this, and that’s fine.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', say: [[180, 62, 'Client hello + key share', 'you']] },
+    { title: 'Here’s mine', text: 'The server picks a method and sends its own key share. Now both sides can work out the same secret.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[180, 62, 'Server hello + key share', 'srv']] },
+    { title: 'And here’s who I am', text: 'Already encrypted, the server sends its certificate and a signature that proves it holds the matching private key.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'lock', dash: true, say: [[180, 62, 'Certificate + signature', 'srv']] },
+    { title: 'You check it', text: 'Is the name right? Is it in date? Was it signed by someone your device trusts? If not, you see a warning page.', on: ['you'], say: [[92, 62, 'Name, dates, issuer', 'you']] },
+    { title: 'Talk', text: 'You send “finished” and your first request right behind it. One extra round trip in total.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'lock', say: [[180, 62, 'Finished + GET /', 'you']] },
+  ]} />
+
+**HTTPS is ordinary HTTP sent through TLS.** Nothing about the methods, headers or status codes changes. You may hear people say “SSL”. That’s the old name: every version of SSL is long retired, and so are TLS 1.0 and 1.1. Today it’s TLS 1.2 or 1.3.
+
+## Three promises
+
+<Grid items={[
+  ['Private', 'lock', ['Nobody in between can read it', 'Done with encryption']],
+  ['Unchanged', 'srv', ['Nobody can alter it without being noticed', 'Done with an integrity check on every record']],
+  ['Really them', 'dns', ['You’re talking to the real owner of the name', 'Done with a certificate']],
+]} />
+
+## Two kinds of encryption
+
+| | Symmetric | Asymmetric |
+|---|---|---|
+| Keys | One shared key | A pair: public and private |
+| Speed | Very fast | Much slower |
+| Problem | How do you share the key safely? | Too slow for lots of data |
+| Example | AES | RSA, elliptic curves |
+
+With a key pair, the **public** key can be given to anyone, while the **private** one never leaves its owner. A signature made with the private key can be checked by anyone with the public key.
+
+TLS uses both. Asymmetric methods prove identity and agree on a key. Then fast symmetric encryption does all the real work.
+
+## Agreeing on a secret in public
+
+This is the clever bit, called **Diffie-Hellman key exchange**. Here it is with tiny numbers. Everyone, including the eavesdropper, knows two numbers: 23 and 5.
+
+<Seq actors={[['You', 'you'], ['Server', 'srv']]} msgs={[
+  { bar: 'You secretly pick 6. The server secretly picks 15', tone: 'mid' },
+  [0, 1, 'I send 8', '5⁶ mod 23 = 8', 'you'],
+  [1, 0, 'I send 19', '5¹⁵ mod 23 = 19', 'srv'],
+  { bar: 'You work out 19⁶ mod 23 = 2', tone: 'lock' },
+  { bar: 'The server works out 8¹⁵ mod 23 = 2', tone: 'lock' },
+]} cap="“mod 23” means the remainder after dividing by 23." />
+
+Both reach **2**, and 2 was never sent. An eavesdropper sees 23, 5, 8 and 19. To get the secret they’d have to work backwards to the 6 or the 15. With these numbers that’s easy. With the enormous ones used in practice, it isn’t feasible with any computer we have today.
+
+Fresh secrets are normally picked for each connection and then thrown away. So even if someone records your traffic today and steals the server’s private key next year, they still can’t read it. That’s **forward secrecy**, and TLS 1.3 always provides it for a normal handshake.
+
+## Certificates: proving who you are
+
+Encryption alone isn’t enough. You could be having a perfectly private chat with an impostor. A **certificate** is a signed statement: “this public key belongs to shreshthverma.com”. It’s signed by a **certificate authority** (CA) after checking that the requester controls the domain.
+
+But why trust the CA? Your device comes with a built-in list of trusted ones.
+
+<Hops items={[
+  ['Root CA', 'Already in your device or browser. Its key is kept offline and used rarely.', 'lock'],
+  ['Intermediate CA', 'Signed by the root. Does the everyday signing.', 'dns'],
+  ['Your certificate', 'Signed by the intermediate. Lists the names it’s valid for.', 'srv'],
+]} cap="Each one vouches for the next. This is the chain of trust." />
+
+Your browser checks that:
+
+- the site’s name is on the certificate,
+- today is between its start and end dates,
+- every signature in the chain is good, up to a root it trusts,
+- the server really holds the private key.
+
+### Certificates don’t last long any more
+
+The maximum life of a public certificate has been shrinking, because a short one limits the damage if a key leaks.
+
+| Issued | Longest allowed |
+|---|---|
+| Before 15 March 2026 | 398 days |
+| From 15 March 2026 | 200 days |
+| From 15 March 2027 | 100 days |
+| From 15 March 2029 | 47 days |
+
+Renewing by hand no longer makes sense, so it’s done automatically.
+
+<Note>
+**The padlock doesn’t mean a site is honest.** It only means your connection to that name is private. A scam site can have a perfectly valid certificate for its own scam name.
+</Note>
+
+## TLS 1.2 and 1.3
+
+| | TLS 1.2 | TLS 1.3 |
+|---|---|---|
+| Round trips before the first request | 2 | 1 |
+| Forward secrecy | Only with some settings | Always in a full handshake |
+| Certificate visible to onlookers | Yes | No, it’s encrypted |
+| Old, weak options | Many | Removed |
+
+If you’ve visited before, TLS 1.3 can even send data in the very first message. This is **0-RTT**. The catch is that an attacker could record that message and send it again, so it should only be used for requests that are harmless to repeat, such as a simple GET.
+
+## What can others still see?
+
+Even with HTTPS, someone on the path can see the **IP addresses**, the **amount and timing** of the data, and usually the **site’s name**. The name is sent in the Client hello, in a field called **SNI**, so that a server hosting many sites knows which certificate to show. A newer feature called Encrypted Client Hello hides it, where both sides support it.
+
+They can’t see the path, the headers, the cookies or the content.
+
+## In real systems
+
+**TLS termination.** Often the load balancer handles TLS and passes the request to your app inside the private network. It’s simpler, because certificates live in one place. If the inside traffic also needs protection, as it often does in banking, TLS is used again from the balancer to the app.
+
+**Mutual TLS (mTLS).** Normally only the server shows a certificate. With mTLS, the client shows one too, so each side knows who the other is. It’s common between services inside a company.
+
+**HSTS.** A header that tells the browser “only ever use HTTPS for this site”. Without it, the very first plain `http://` visit could be intercepted before the redirect.
+
+### Errors you’ll meet
+
+| Error | Usual cause |
+|---|---|
+| Certificate expired | Renewal failed. It happens to big companies too |
+| Name mismatch | The certificate is for another name, such as www only |
+| Unable to find local issuer | The server didn’t send the intermediate, or you don’t trust its CA |
+| Self-signed certificate | Nobody your device trusts vouches for it |
+| Works in the browser, fails in Java or curl | Browsers can often fill in a missing intermediate, many tools can’t |
+
+## See it yourself
+
+```
+# the certificate chain a server sends
+openssl s_client -connect example.com:443 \
+  -servername example.com
+
+# its names and dates
+openssl s_client -connect example.com:443 \
+  -servername example.com </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates
+```
+
+## Say it in an interview
+
+<Say>
+“TLS gives privacy, integrity and authentication. In TLS 1.3, the client sends a hello with its key share. The server replies with its own key share, its certificate and a signature. The client checks that the certificate matches the name, is in date and chains to a trusted CA.
+
+Both sides derive the same symmetric key from the key exchange, and that key encrypts the data. The asymmetric part is only for identity and key agreement, because symmetric encryption is far faster. It takes one round trip, compared with two in TLS 1.2.”
+</Say>
+
+## Check yourself
+
+<Q q="Is your data encrypted with the certificate’s public key?">No, and it’s a very common mistake. In TLS 1.3 the certificate only proves identity. The data is encrypted with a symmetric key that both sides derived from the key exchange.</Q>
+<Q q="Why not use asymmetric encryption for everything?">It’s far slower and not suited to large amounts of data. It’s used briefly at the start, then symmetric encryption takes over.</Q>
+<Q q="What is mTLS and where would you use it?">Both sides present certificates. It’s useful between internal services, where each needs to be sure which service is calling.</Q>
+<Q q="The site opens in Chrome but your Java service fails with a certificate error. What’s likely?">The server probably isn’t sending its intermediate certificate, or it’s signed by a company CA that isn’t in Java’s trust store.</Q>

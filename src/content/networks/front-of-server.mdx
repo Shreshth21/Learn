@@ -1,0 +1,167 @@
+---
+n: 9
+title: In front of your server
+short: Proxies, load balancers, gateways, CDNs, rate limits
+part: In production
+minutes: 30
+intro: A request rarely goes straight to your code. It passes through several helpers first, and each one solves a problem your app would otherwise have to solve itself.
+sources:
+  - ['RFC 9110: proxies and gateways', 'https://www.rfc-editor.org/rfc/rfc9110#section-3.7']
+  - ['RFC 9111: HTTP caching', 'https://www.rfc-editor.org/rfc/rfc9111']
+  - ['MDN: X-Forwarded-For', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For']
+  - ['MDN: 429 Too Many Requests', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429']
+  - ['Nginx: load balancing', 'https://nginx.org/en/docs/http/load_balancing.html']
+  - ['Cloudflare: what gets cached', 'https://developers.cloudflare.com/cache/concepts/default-cache-behavior/']
+---
+
+<Walk label="A request passing through a CDN, a load balancer and an app server" h={262}
+  nodes={{ you: [42, 120, 'You', 'laptop', 'you'], cdn: [132, 120, 'CDN', 'cloud', 'dns'], lb: [222, 120, 'Balancer', 'split', 'lock'], a: [316, 34, 'App 1', 'server', 'srv'], b: [316, 120, 'App 2', 'server', 'srv'], c: [316, 206, 'App 3', 'server', 'srv'] }}
+  wires={['you-cdn', 'cdn-lb', 'lb-a', 'lb-b', 'lb-c']}
+  steps={[
+    { title: 'A picture is requested', text: 'The CDN near you has a copy, so it answers at once. Your server never hears about it.', on: ['you', 'cdn'], wires: ['you-cdn'], tone: 'dns', say: [[90, 66, 'logo.svg: cached', 'dns']] },
+    { title: 'Your orders are requested', text: 'That’s personal and always changing, so the CDN has no copy. It passes the request on.', on: ['you', 'cdn', 'lb'], wires: ['you-cdn', 'cdn-lb'], tone: 'you', say: [[132, 66, 'GET /orders', 'you']] },
+    { title: 'The balancer picks a server', text: 'It knows which app servers are healthy and how busy they are, and chooses one.', on: ['lb', 'b'], wires: ['lb-b'], tone: 'lock', say: [[196, 66, 'App 2, please', 'lock']] },
+    { title: 'App 1 stops responding', text: 'Regular health checks fail, so the balancer stops sending it traffic. Users don’t notice much.', on: ['lb', 'b', 'c'], wires: ['lb-b', 'lb-c'], off: ['lb-a'], tone: 'lock', say: [[186, 66, 'App 1 is out', 'bad']] },
+    { title: 'Traffic grows', text: 'Start more app servers and add them to the list. The address users see never changes.', on: ['lb', 'a', 'b', 'c'], wires: ['lb-a', 'lb-b', 'lb-c'], tone: 'lock', say: [[176, 66, 'One address, many servers', 'lock']] },
+  ]} />
+
+## Forward and reverse proxies
+
+A **proxy** is a middleman that passes requests along. The only question is whose side it’s on.
+
+<Grid items={[
+  ['Forward proxy', 'you', ['Stands in front of the users', 'The website sees the proxy, not you', 'Example: an office proxy that filters and logs web access']],
+  ['Reverse proxy', 'srv', ['Stands in front of the servers', 'Users see the proxy, not your servers', 'Example: Nginx in front of a Spring Boot app']],
+]} />
+
+Load balancers, API gateways and CDNs are all kinds of reverse proxy with a speciality. One product often does several of these jobs, so think about the **job**, not the box.
+
+A reverse proxy commonly handles TLS, compresses responses, serves static files, and protects your app from slow clients by collecting the whole request first.
+
+## Load balancers
+
+A load balancer spreads requests over several servers, so you can handle more traffic and survive losing one.
+
+### Layer 4 or layer 7?
+
+| | Layer 4 | Layer 7 |
+|---|---|---|
+| Sees | IP addresses and ports | The full HTTP request |
+| Can route by | Connection | Path, host, header, cookie |
+| Spreads | Connections | Individual requests |
+| Speed | Fastest, does very little | A bit more work |
+| In AWS | Network Load Balancer | Application Load Balancer |
+
+Want `/api` and `/images` to go to different places? That needs layer 7. Need to pass raw TCP, such as a database connection, very fast? Layer 4.
+
+### How it chooses
+
+| Method | How it works | Good when |
+|---|---|---|
+| Round robin | Each in turn | Servers and requests are alike |
+| Weighted | Bigger servers get more | Servers differ in size |
+| Least connections | Whoever has the fewest open | Requests vary a lot in length |
+| Hash | Same user or key, same server | You want to reuse a local cache |
+
+Why does length matter? Suppose some requests take 10 ms and others 10 seconds, as AI calls do. Round robin could give one server all the slow ones. Least connections notices that it’s still busy.
+
+### Health checks
+
+The balancer calls something like `/health` every few seconds. After a few failures in a row, the server is taken out. After a few successes, it’s put back.
+
+Keep that check light. If `/health` also tests the database, then one slow database can make **every** server look dead at once, and the balancer removes them all.
+
+### Sticky sessions
+
+If logins are kept in one server’s memory, users must always return to the same one. Balancers can do this with a cookie. It works, but it spreads load unevenly, and everyone on a server is logged out when it dies. It’s usually better to keep sessions in a shared store such as Redis, so any server can help anyone.
+
+### What if the balancer itself fails?
+
+A single balancer would be a single point of failure. So they run in pairs or groups, often in different data centres. Cloud ones do this for you.
+
+## Who is the user?
+
+Your app’s connection comes from the proxy, so that’s the address it sees. To pass on the real one, proxies add the `X-Forwarded-For` header:
+
+<Term lines={[['you', 'X-Forwarded-For: 198.51.100.4, 10.0.1.7']]} cap="Each proxy adds the address it received from. The first is meant to be the user, the rest are proxies." />
+
+**Anyone can send this header with made-up contents.** For anything related to security, such as rate limiting or blocking, only trust the part that your own proxies added, at the right-hand end.
+
+## API gateways
+
+With many services behind you, an **API gateway** is the single front door. It does the things every service would otherwise repeat:
+
+- check the login or API key,
+- limit how fast each client can call,
+- send `/orders` to one service and `/users` to another,
+- log, measure and trace every call.
+
+Keep business rules out of it. A gateway that knows how discounts work becomes a bottleneck for every team.
+
+How is it different from a load balancer? A balancer spreads traffic over **copies of the same** service. A gateway routes to **different** services and applies rules. Many setups have both.
+
+## CDNs
+
+A **content delivery network** has servers in many cities. It keeps copies of your files close to users, because distance costs time and nothing travels faster than light.
+
+<Bars unit="ms" rows={[
+  ['Bangalore to a server in the US', [['Round trip', 230, 'bad']]],
+  ['Bangalore to a nearby CDN', [['', 10, 'srv']]],
+]} cap="Rough, typical values. Opening a new HTTPS connection takes two or three of these before the request is even sent." />
+
+<Seq actors={[['User', 'you'], ['CDN', 'dns'], ['Origin', 'srv']]} msgs={[
+  [0, 1, 'app.js', '', 'you'],
+  [1, 2, 'Not here yet', 'a miss', 'dns'],
+  [2, 1, 'app.js', 'max-age=86400', 'srv'],
+  [1, 0, 'app.js', '', 'dns'],
+  { bar: 'Next user nearby', tone: 'mid' },
+  [0, 1, 'app.js', '', 'you'],
+  [1, 0, 'app.js', 'a hit', 'dns'],
+]} cap="The origin is your own server, where the file really lives." />
+
+Your `Cache-Control` headers tell the CDN what it may keep. Three rules keep you safe:
+
+- Mark anything personal `private` or `no-store`. Otherwise one user’s page could be shown to another.
+- Put a version in file names (`app.9f3c.js`), so a new release never clashes with an old copy.
+- Learn how to **purge**, which means telling the CDN to forget something now.
+
+CDNs also absorb huge floods of junk traffic, and speed up pages that can’t be cached by keeping warm connections to your server.
+
+## Rate limiting
+
+Without limits, one buggy script can use up everything. The most common method is the **token bucket**:
+
+<Hops items={[
+  ['A bucket holds up to 10 tokens', 'It starts full.', 'you'],
+  ['2 tokens drip in every second', 'If it’s full, the extra ones are lost.', 'you'],
+  ['Every request takes 1 token', 'Got one? Go ahead.', 'srv'],
+  ['Empty bucket?', 'The answer is 429 Too Many Requests.', 'bad'],
+]} cap="So a client can burst 10 requests at once, then continue at 2 per second." />
+
+| Method | Idea | Weak point |
+|---|---|---|
+| Token bucket | Tokens drip in, requests spend them | Two numbers to tune |
+| Leaky bucket | Requests queue and leave at a steady rate | Bursts wait in line |
+| Fixed window | Count per minute, reset each minute | Up to double the limit around the reset |
+| Sliding window | Count over the last 60 seconds | More memory or a bit of maths |
+
+A `429` reply can include `Retry-After`. A good client waits that long, and otherwise **backs off**: wait 1 second, then 2, then 4, with some randomness so that clients don’t all come back together.
+
+With several app servers, the counts must live somewhere shared, usually Redis. Otherwise each server allows the full limit by itself.
+
+For AI APIs, cost depends on the length of the text, not the number of calls. So limits are often set on **AI tokens per minute** as well. The name is the same, but those tokens are pieces of words.
+
+## Say it in an interview
+
+<Say>
+“I’d put a CDN in front for static files, then a layer 7 load balancer that terminates TLS and spreads requests across stateless app servers, with health checks to remove bad ones. Sessions go in Redis, so any server can handle any user.
+
+If there are several services, an API gateway handles authentication, routing and rate limiting. For the limits I’d use a token bucket per client, with the counters in Redis, and return 429 with Retry-After.”
+</Say>
+
+## Check yourself
+
+<Q q="What’s the difference between a layer 4 and a layer 7 load balancer?">Layer 4 works with connections, using only IP addresses and ports. Layer 7 reads the HTTP request, so it can route by path or header and spread individual requests.</Q>
+<Q q="A fixed window allows 100 requests a minute. How can someone send 200 in two seconds?">By sending 100 in the last second of one minute and 100 in the first second of the next. Each window sees only 100.</Q>
+<Q q="Why shouldn’t you block users by the first address in X-Forwarded-For?">The client can put anything there. Use the address added by your own trusted proxy.</Q>
+<Q q="Requests take between 50 ms and 30 seconds. Round robin or least connections?">Least connections. Round robin ignores how busy each server is, so long requests can pile up on one.</Q>

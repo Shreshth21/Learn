@@ -1,0 +1,167 @@
+---
+n: 1
+title: What happens when you type a URL
+short: The whole journey in five steps
+part: The basics
+minutes: 20
+intro: You press Enter and a page appears, usually in under a second. In that time your browser finds a computer, calls it, agrees on a secret key and asks for the page.
+sources:
+  - ['RFC 3986: URLs', 'https://www.rfc-editor.org/rfc/rfc3986']
+  - ['RFC 1034: how DNS works', 'https://www.rfc-editor.org/rfc/rfc1034']
+  - ['RFC 9293: TCP', 'https://www.rfc-editor.org/rfc/rfc9293']
+  - ['RFC 9846: TLS 1.3', 'https://www.rfc-editor.org/rfc/rfc9846']
+  - ['RFC 9110: HTTP', 'https://www.rfc-editor.org/rfc/rfc9110']
+  - ['MDN: how browsers work', 'https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work']
+---
+
+<Walk label="Opening a web page in five steps"
+  nodes={{ you: [46, 112, 'You', 'laptop', 'you'], dns: [314, 45, 'DNS', 'book', 'dns'], srv: [314, 180, 'Server', 'server', 'srv'] }}
+  wires={['you-dns', 'you-srv']}
+  steps={[
+    { title: 'Find the address', text: 'Your laptop asks DNS for the IP address of shreshthverma.com. DNS answers with a number.', on: ['you', 'dns'], wires: ['you-dns'], tone: 'dns', say: [[162, 26, 'IP for this name?', 'you'], [215, 100, '203.0.113.10', 'dns']] },
+    { title: 'Open a connection', text: 'Your laptop calls that address. Three short messages confirm both sides can hear each other.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', say: [[205, 128, 'Can you hear me?', 'you'], [168, 204, 'Yes. Can you?', 'srv']] },
+    { title: 'Make it private', text: 'The server proves who it is, and both sides work out a shared secret key. From here, everything is locked.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'lock', dash: true, say: [[205, 128, 'Prove who you are', 'you'], [168, 204, 'Here’s my certificate', 'srv']] },
+    { title: 'Ask for the page', text: 'Your browser sends the real request, and the server sends back HTML.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'lock', say: [[205, 128, 'GET /projects', 'you'], [168, 204, '200 OK, here’s the HTML', 'srv']] },
+    { title: 'Draw the page', text: 'The browser reads the HTML, fetches the styles, scripts and images it mentions, and paints the screen.', on: ['you'], say: [[46, 64, 'Drawing…', 'you']] },
+  ]} />
+
+Each of those five steps gets a closer look below, and most of them get a full lesson later. Colours mean the same thing in every lesson: <strong class="you">blue is you</strong>, <strong class="dns">amber is DNS</strong>, <strong class="srv">green is the server</strong> and <strong class="lock">purple is encryption</strong>.
+
+## First, what is a network?
+
+A network is computers joined together so they can send each other data. The internet is many networks joined together.
+
+Nothing big is sent in one piece. Data is cut into small chunks called **packets**, usually no more than about 1,500 bytes each. Every packet carries the address it’s going to, like a postcard. Machines called **routers** read that address and pass the packet along, one hop at a time, until it arrives.
+
+A **protocol** is an agreed set of rules for a conversation: who speaks first, what the messages look like, and what to do when something goes wrong. DNS, TCP, TLS and HTTP are all protocols, and each one handles a different part of the job.
+
+## Read the URL
+
+A URL tells the browser how to talk, who to talk to and what to ask for.
+
+<Parts parts={[
+  ['https', 'lock', 'How.', 'Use HTTP, protected by TLS encryption.'],
+  ['://', null],
+  ['shreshthverma.com', 'dns', 'Who.', 'A name for people. It has to be turned into an IP address.'],
+  [':443', null, 'Which door.', 'The port. 443 is the default for https, so browsers hide it.'],
+  ['/projects', 'srv', 'What.', 'The path: the thing you want from that server.'],
+]} />
+
+A URL can also have a **query** (`?sort=new`), which is sent to the server, and a **fragment** (`#top`), which isn’t. The browser keeps the fragment to itself and uses it to jump to a spot on the page.
+
+## 1. Find the address
+
+Computers find each other by IP address, not by name. DNS turns the name into an address, like looking up a contact before you call.
+
+<Hops items={[
+  ['Your browser and laptop', '“Have I looked this up recently?” If yes, stop here.', 'you'],
+  ['Resolver', 'Usually run by your internet provider or a company like Google (8.8.8.8). It checks its own cache, then asks around for you.', 'dns'],
+  ['Root server', '“I don’t know, but these servers handle .com.”', 'dns'],
+  ['.com server', '“I don’t know, but these servers handle shreshthverma.com.”', 'dns'],
+  ['The domain’s own name server', '“It’s 203.0.113.10. You can remember that for an hour.”', 'dns'],
+]} />
+
+“You can remember that for an hour” is the **TTL**, or time to live. It’s why most lookups never go past the first two rows, and why a DNS change can take a while to reach everyone.
+
+## 2. Open a connection
+
+Now the browser has an address. Before sending anything, both sides check that they can hear each other. This is the **TCP three-way handshake**.
+
+<Seq actors={[['You', 'you'], ['Server', 'srv']]} msgs={[
+  [0, 1, 'SYN', 'Can you hear me?', 'you'],
+  [1, 0, 'SYN-ACK', 'Yes. Can you hear me?', 'srv'],
+  [0, 1, 'ACK', 'Yes. Let’s talk.', 'you'],
+]} cap="A phone call works the same way: “Hello?” “Hi, can you hear me?” “Yes.”" />
+
+TCP also numbers every byte, so lost pieces can be sent again and everything can be put back in order. Lesson 4 shows how.
+
+## 3. Make it private
+
+So far, anyone along the way could read what you send. **TLS** fixes that. The server proves who it is, and both sides work out a shared key.
+
+<Seq actors={[['You', 'you'], ['Server', 'srv']]} msgs={[
+  [0, 1, 'Client hello', 'Ciphers I know, my key share', 'you'],
+  [1, 0, 'Server hello, certificate', 'My key share, and proof of who I am', 'srv'],
+  [0, 1, 'Finished', 'Certificate checks out', 'you'],
+  { bar: 'Locked with a key only you two have', tone: 'lock' },
+]} cap="This is TLS 1.3. It adds one round trip before the first request. The secret key itself is never sent." />
+
+## 4. Ask for the page
+
+Finally, the real question. In HTTP/1.1, a request is just text with a fixed shape.
+
+<Term lines={[['you', 'GET /projects HTTP/1.1'], 'Host: shreshthverma.com', 'Accept: text/html', '---', ['srv', 'HTTP/1.1 200 OK'], 'Content-Type: text/html', 'Cache-Control: max-age=60', '', '<!doctype html>…']} cap="Blue is what you send, green is what comes back. HTTP/2 and HTTP/3 carry the same information in a compact binary form." />
+
+The first line says what you want. The lines after it are **headers**: extra details such as which site you mean and what kinds of answer you accept. In the reply, `200` means it worked.
+
+The “server” is often a chain of machines. A **CDN** near you may answer from its own copy, or a **load balancer** may pass your request to one of many app servers. Lesson 9 covers those.
+
+## 5. Draw the page
+
+The browser turns the HTML into a tree of elements, called the **DOM**. Each stylesheet, script and image it finds is another request, often over a connection that’s already open.
+
+Then it combines the DOM with the CSS, works out where everything goes (**layout**) and fills in the pixels (**paint**). A plain `<script>` in the middle of the HTML makes it stop reading until that script has downloaded and run. That’s why scripts are usually marked `defer` or `async`.
+
+## Where the time goes
+
+Say one round trip to the server and back takes 40 ms, the DNS lookup also takes 40 ms, and the server needs 60 ms to build the page.
+
+<Bars unit="ms" rows={[
+  ['First visit', [['DNS', 40, 'dns'], ['TCP', 40, 'you'], ['TLS', 40, 'lock'], ['Request + server', 100, 'srv']]],
+  ['Next click', [['Request + server', 100, 'srv']]],
+]} cap="The request bar is one 40 ms round trip plus 60 ms of server time." />
+
+On the first visit, 120 of the 220 ms pass **before you ask for anything**. That’s why reusing connections, caching DNS and putting servers near users all help so much.
+
+## What’s really inside a packet
+
+Your request travels inside several envelopes, one inside the other. Each has its own job.
+
+<Layers items={[
+  ['Wi-Fi or Ethernet', 'Gets it to the next device, such as your router'],
+  ['IP', 'Which computer: 203.0.113.10'],
+  ['TCP', 'Which door: port 443, and in what order'],
+  ['TLS', 'Locked, so only the server can read it', 'lock'],
+  ['HTTP', '<code style="background:none;padding:0;color:inherit">GET /projects</code>', 'srv'],
+]} cap="Each layer only cares about its own envelope. A router reads the IP address and never needs to know that there’s a web page inside." />
+
+People describe these layers with two models. The **TCP/IP model** has four and matches how the internet really works. The **OSI model** has seven and is mostly used as vocabulary.
+
+| OSI layer | What it does | Example |
+|---|---|---|
+| 7 Application | What the program says | HTTP, DNS |
+| 6 Presentation | Format and encryption | Often folded into 7 |
+| 5 Session | Keeps a conversation going | Often folded into 7 |
+| 4 Transport | Program to program | TCP, UDP |
+| 3 Network | Computer to computer | IP |
+| 2 Data link | Device to next device | Ethernet, Wi-Fi |
+| 1 Physical | Signals on a wire or in the air | Cable, radio |
+
+When someone says “a layer 4 load balancer” or “a layer 7 firewall”, these are the numbers they mean. TLS doesn’t fit neatly: it sits between 4 and 7.
+
+## See it yourself
+
+Open a terminal and run this. On Windows, use `curl.exe -v -o NUL` instead.
+
+```
+curl -v -o /dev/null https://example.com
+```
+
+Lines starting with `*` show DNS, the connection and TLS. Lines starting with `>` are what you sent, and `<` is what came back. You’ll see every step from this lesson, in order.
+
+## Say it in an interview
+
+<Say>
+“The browser parses the URL and resolves the name through DNS, checking caches first. It opens a TCP connection with a three-way handshake, then does a TLS handshake to verify the certificate and agree on a key.
+
+Then it sends an HTTP GET. The request may pass a CDN or load balancer before it reaches the app. The server responds, and the browser parses the HTML, fetches CSS, JavaScript and images, and renders the page. With HTTP/3, the TCP and TLS steps are replaced by a single QUIC handshake.”
+</Say>
+
+Then stop and let them pick where to go deeper. Most follow-ups are about DNS, TCP or TLS.
+
+## Check yourself
+
+<Q q="A site loads slowly the first time and fast the second. Why?">The second time, the DNS answer is cached, the connection may still be open, and files may come straight from the browser’s cache.</Q>
+<Q q="Why does TCP need three messages and not two?">The server also needs proof that its own reply arrived. Without the third message, an old, delayed SYN could make the server open a connection that nobody wants.</Q>
+<Q q="Can your internet provider see which page you opened over HTTPS?">Not the page. The path, headers and content are encrypted. It can see the IP address you connect to, and usually the site’s name too, from the DNS lookup or the start of the TLS handshake.</Q>
+<Q q="Which parts of a URL does the server never see?">The fragment, the part after the # sign. It stays in the browser.</Q>
