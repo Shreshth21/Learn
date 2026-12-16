@@ -1,5 +1,6 @@
 ---
 import { getCollection } from 'astro:content'
+import Home from '../../components/Home.astro'
 import Search from '../../components/Search.astro'
 import { COURSE_IDS, COURSES } from '../../courses'
 import Base from '../../layouts/Base.astro'
@@ -10,6 +11,7 @@ const parts = [...new Set(lessons.map((l) => l.data.part))]
 ---
 <Base title={c.title} description={c.lede}>
   <main data-course={course}>
+    <Home />
     <h1>{c.title}</h1>
     <p class="in">{c.lede}</p>
     <button class="searchbox" data-search-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>Search the lessons</span><kbd>/</kbd></button>
@@ -21,7 +23,7 @@ const parts = [...new Set(lessons.map((l) => l.data.part))]
   <Search course={course} />
 </Base>
 <style>
-  main { max-width: 700px; margin: 0 auto; padding: 32px 20px 60px; }
+  main { max-width: 700px; margin: 0 auto; padding: 8px 20px 60px; } h1 { margin-top: 8px; }
   .in { font-size: 19px; line-height: 1.5; margin: 12px 0 22px; }
   .searchbox { margin: 0 0 16px; }
   h2 { font-size: 18px; margin: 36px 0 6px; }
@@ -30,9 +32,9 @@ const parts = [...new Set(lessons.map((l) => l.data.part))]
   i { font-style: normal; width: 34px; height: 34px; margin-top: 11px; border-radius: 34px; background: var(--raise); display: grid; place-items: center; font-size: 15px; font-weight: 650; color: var(--text); z-index: 1; }
   li:not(:last-child)::after { content: ''; position: absolute; left: 16px; top: 45px; bottom: -11px; width: 2px; background: var(--line); }
   li.done i { background: var(--srv); color: var(--bg); } li.now i { background: var(--you); color: var(--bg); }
-  a:not(.btn) { color: inherit; text-decoration: none; padding: 13px 0; }
-  a b { display: block; color: var(--text); font-weight: 650; line-height: 1.35; } a:hover b { color: var(--you); }
-  a span { font-size: 15px; line-height: 1.4; color: var(--mute); display: block; }
+  li a { color: inherit; text-decoration: none; padding: 13px 0; }
+  li a b { display: block; color: var(--text); font-weight: 650; line-height: 1.35; } li a:hover b { color: var(--you); }
+  li a span { font-size: 15px; line-height: 1.4; color: var(--mute); display: block; }
   .foot { font-size: 15px; line-height: 1.5; color: var(--mute); margin: 36px 0 0; }
 </style>
 <script>

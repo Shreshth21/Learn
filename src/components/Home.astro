@@ -1,0 +1,12 @@
+---
+/** The way back to the list of courses. `icon` shows only the house, for tight spaces. */
+interface Props { icon?: boolean }
+const { icon } = Astro.props
+---
+<a class:list={['tohome', icon && 'icon']} href="/" aria-label={icon ? 'All courses' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H14v-6h-4v6H4.5a.5.5 0 0 1-.5-.5z" /></svg>{!icon && 'All courses'}</a>
+<style>
+  .tohome { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; color: var(--mute); font-size: 15px; font-weight: 600; line-height: 1.35; text-decoration: none; }
+  .tohome:hover { color: var(--text); }
+  .icon { width: 44px; justify-content: center; color: var(--text); }
+  svg { width: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
