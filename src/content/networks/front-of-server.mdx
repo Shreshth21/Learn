@@ -1,7 +1,7 @@
 ---
 n: 9
 title: In front of your server
-short: Proxies, load balancers, gateways, CDNs, rate limits
+short: Proxies, load balancers, gateways, CDNs, caching, rate limits
 part: In production
 minutes: 30
 intro: A request rarely goes straight to your code. It passes through several helpers first, and each one solves a problem your app would otherwise have to solve itself.
@@ -11,6 +11,7 @@ sources:
   - ['MDN: X-Forwarded-For', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For']
   - ['MDN: 429 Too Many Requests', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429']
   - ['Nginx: load balancing', 'https://nginx.org/en/docs/http/load_balancing.html']
+  - ['Redis: semantic cache', 'https://redis.io/docs/latest/develop/use-cases/semantic-cache/']
   - ['Cloudflare: what gets cached', 'https://developers.cloudflare.com/cache/concepts/default-cache-behavior/']
 ---
 
@@ -127,6 +128,34 @@ Your `Cache-Control` headers tell the CDN what it may keep. Three rules keep you
 
 CDNs also absorb huge floods of junk traffic, and speed up pages that can’t be cached by keeping warm connections to your server.
 
+## Caching inside your system
+
+A CDN caches whole responses near the user. Behind it, apps often keep their own cache, usually **Redis**, so they don’t ask the database the same thing again and again. The most common way is **cache-aside**:
+
+<Seq actors={[['App', 'srv'], ['Redis', 'dns'], ['Database', 'lock']]} msgs={[
+  [0, 1, 'user:42?', '', 'srv'],
+  [1, 0, 'Not here', 'a miss', 'dns'],
+  [0, 2, 'SELECT … WHERE id = 42', '', 'srv'],
+  [2, 0, 'The user', '', 'lock'],
+  [0, 1, 'Save it', 'for 5 minutes', 'srv'],
+  { bar: 'Next time, Redis answers', tone: 'mid' },
+]} />
+
+The hard part is old data. Give every entry an expiry time, and delete the entry when the data changes.
+
+### Semantic caching for AI
+
+AI answers are slow and cost money each time. But a normal cache only helps if the question is **exactly** the same, and people ask the same thing in many ways.
+
+A **semantic cache** compares meaning. It turns each question into a list of numbers (an **embedding**) that captures what it’s about. If a new question is close enough to an old one, it returns the saved answer and skips the AI model.
+
+<Grid items={[
+  ['Normal cache', 'mid', ['“What’s your return policy?”', '“How do I return an item?”', 'Different text, so it’s a miss']],
+  ['Semantic cache', 'srv', ['Same two questions', 'Close in meaning, so it’s a hit', 'One AI call saved']],
+]} />
+
+The danger is the word “enough”. Too loose, and people get the answer to a different question. Too strict, and it rarely helps. Keep separate caches per customer, and don’t use it for personal answers. How much it saves depends entirely on how often people repeat themselves, so treat any fixed percentage with care.
+
 ## Rate limiting
 
 Without limits, one buggy script can use up everything. The most common method is the **token bucket**:
@@ -164,4 +193,5 @@ If there are several services, an API gateway handles authentication, routing an
 <Q q="What’s the difference between a layer 4 and a layer 7 load balancer?">Layer 4 works with connections, using only IP addresses and ports. Layer 7 reads the HTTP request, so it can route by path or header and spread individual requests.</Q>
 <Q q="A fixed window allows 100 requests a minute. How can someone send 200 in two seconds?">By sending 100 in the last second of one minute and 100 in the first second of the next. Each window sees only 100.</Q>
 <Q q="Why shouldn’t you block users by the first address in X-Forwarded-For?">The client can put anything there. Use the address added by your own trusted proxy.</Q>
+<Q q="Why can a semantic cache give a wrong answer when a normal one can’t?">A normal cache needs an exact match. A semantic one accepts “close enough”, so two similar questions with different correct answers can be mixed up.</Q>
 <Q q="Requests take between 50 ms and 30 seconds. Round robin or least connections?">Least connections. Round robin ignores how busy each server is, so long requests can pile up on one.</Q>

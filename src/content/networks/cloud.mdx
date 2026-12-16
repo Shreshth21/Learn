@@ -1,7 +1,7 @@
 ---
 n: 10
 title: Cloud networking
-short: VPCs, security groups, PrivateLink, Kubernetes
+short: VPCs, security groups, VPNs, PrivateLink, Kubernetes
 part: In production
 minutes: 35
 intro: A cloud network is the same ideas you already know (subnets, routes, NAT, firewalls), set up with clicks or code instead of cables. The examples use AWS, and other clouds are similar.
@@ -10,6 +10,8 @@ sources:
   - ['AWS: security groups and network ACLs compared', 'https://docs.aws.amazon.com/vpc/latest/userguide/infrastructure-security.html']
   - ['AWS: how VPC peering works', 'https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-basics.html']
   - ['AWS: PrivateLink concepts', 'https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html']
+  - ['AWS: Site-to-Site VPN tunnels', 'https://docs.aws.amazon.com/vpn/latest/s2svpn/VPNTunnels.html']
+  - ['RFC 2474: marking packets for QoS', 'https://www.rfc-editor.org/rfc/rfc2474']
   - ['Kubernetes: services and networking', 'https://kubernetes.io/docs/concepts/services-networking/']
   - ['Kubernetes: Service types', 'https://kubernetes.io/docs/concepts/services-networking/service/']
   - ['Kubernetes: network policies', 'https://kubernetes.io/docs/concepts/services-networking/network-policies/']
@@ -101,6 +103,35 @@ With PrivateLink, the service shows up **inside your VPC** as a private IP addre
 
 S3 and DynamoDB also have a **gateway endpoint**. It’s an entry in your route table, isn’t PrivateLink, and has no extra charge. It also saves the cost of sending that traffic through a NAT gateway.
 
+### VPNs and tunnels
+
+A **tunnel** puts one packet inside another. A **VPN** does that with encryption, so private traffic can cross the public internet safely.
+
+<Layers items={[
+  ['Outer packet', 'From your office’s public address to AWS’s public address'],
+  ['Encryption', 'Nobody on the way can read what’s inside', 'lock'],
+  ['Inner packet', 'From 192.168.1.5 to 10.0.1.20: private addresses', 'srv'],
+]} cap="Routers on the internet only see the outer packet. Each side removes the wrapping." />
+
+| Kind | Connects | Example |
+|---|---|---|
+| Site-to-site | Two whole networks, always on | A bank’s data centre to its VPC |
+| Remote access | One person to a network | Your work laptop from home |
+
+Site-to-site VPNs usually use **IPsec**. AWS gives you **two tunnels** for each connection, so one can fail or be updated without cutting you off. Use both.
+
+With a **full tunnel**, all your laptop’s traffic goes through the company. With a **split tunnel**, only company traffic does, and the rest goes straight to the internet. Split is faster, full is easier to control.
+
+<Note>
+**Private doesn’t mean encrypted.** A Direct Connect line is yours alone, but AWS doesn’t encrypt it by default. If the data is sensitive, run a VPN or TLS over it as well.
+</Note>
+
+### Giving some traffic priority
+
+When a link is full, something has to wait. **QoS** (quality of service) decides what. Packets get a small mark in the IP header, called **DSCP**, and routers serve the important ones first: voice calls before a backup, for example.
+
+It works on networks you control. On the public internet, the marks are often changed or ignored, so you can’t rely on them there. And it doesn’t create bandwidth. If the link is always full, you need a bigger link.
+
 ## Networking in Kubernetes
 
 Kubernetes runs your app in **pods**, usually one container each, spread over machines called **nodes**. Its network has one main rule: **every pod gets its own IP address, and any pod can reach any other without NAT**.
@@ -157,4 +188,5 @@ Outbound traffic goes through a NAT gateway, and I’d reach AWS services throug
 <Q q="What’s the difference between a public and a private subnet?">A public subnet has a route to an internet gateway. A private one doesn’t, so its machines need something like a NAT gateway to reach the internet.</Q>
 <Q q="Security group or network ACL: which is stateful, and why does it matter?">The security group. It allows replies automatically. With a network ACL you have to allow the return traffic yourself.</Q>
 <Q q="A is peered with B, and B with C. Can A reach C?">No. Peering isn’t transitive. Peer A with C too, or use a transit gateway.</Q>
+<Q q="Is traffic over Direct Connect encrypted?">Not by default. It’s a private line, but you need to add encryption yourself, for example with a VPN over it or TLS in the app.</Q>
 <Q q="Why call a Service and not a pod’s IP address?">Pods are replaced all the time and get new addresses. The Service’s name and address stay the same, and it spreads traffic over the pods that are ready.</Q>

@@ -10,6 +10,8 @@ sources:
   - ['RFC 768: UDP', 'https://www.rfc-editor.org/rfc/rfc768']
   - ['RFC 5681: congestion control', 'https://www.rfc-editor.org/rfc/rfc5681']
   - ['RFC 6928: starting with 10 segments', 'https://www.rfc-editor.org/rfc/rfc6928']
+  - ['RFC 8900: packet sizes and fragmentation', 'https://www.rfc-editor.org/rfc/rfc8900']
+  - ['Linux: SYN cookies', 'https://www.kernel.org/doc/html/latest/networking/ip-sysctl.html']
   - ['Linux source: TCP constants', 'https://github.com/torvalds/linux/blob/master/include/net/tcp.h']
 ---
 
@@ -46,6 +48,8 @@ It takes **one round trip** before the client can send real data. If the server 
 
 Why not two messages? The official reason is old duplicates. A delayed SYN from a past connection might turn up, and the server can’t tell. The third message lets the client confirm, or say “I didn’t ask for this”.
 
+**An attack to know: the SYN flood.** An attacker sends huge numbers of SYNs and never finishes the handshake, so the server fills up with half-open connections. The main defence is **SYN cookies**: the server remembers nothing until the third message arrives.
+
 ## Sending: numbers, ACKs and retries
 
 A normal packet on Ethernet carries up to 1,500 bytes. Take away 20 for the IPv4 header and 20 for the TCP header, and 1,460 are left for your data. Here are three full segments, with the second one lost:
@@ -63,6 +67,20 @@ The sender spots a loss in two ways:
 
 - **Repeated ACKs.** The classic rule is that three duplicates of the same ACK mean a packet was lost, so it resends at once. This is **fast retransmit**.
 - **Silence.** If no ACK arrives within a timeout, it resends, and waits longer each time.
+
+### When packets are too big
+
+The largest packet a link can carry is its **MTU**. Ethernet’s is normally 1,500 bytes. Other links on the way may allow less, especially VPNs, because they wrap each packet in another one and that takes space.
+
+<Hops items={[
+  ['You send 1,500 bytes', 'Marked “don’t split this”, as TCP normally does.', 'you'],
+  ['A VPN link allows only 1,400', 'The router drops the packet and sends back “too big, the limit is 1,400”.', 'bad'],
+  ['You send smaller packets', 'From now on, everything fits.', 'srv'],
+]} cap="This is called path MTU discovery. The 1,400 is just an example." />
+
+Splitting packets on the way is called **fragmentation**. It’s fragile and best avoided, and IPv6 routers never do it.
+
+The classic bug: a firewall blocks that “too big” message. Small packets work, big ones vanish. So the connection opens, or SSH logs in, and then it hangs as soon as real data flows. If you see that on a VPN, suspect the MTU.
 
 ### It’s a stream, not messages
 
@@ -168,4 +186,5 @@ UDP is connectionless. It just sends datagrams, with no guarantee of delivery or
 <Q q="What’s the difference between flow control and congestion control?">Flow control protects the receiver, using the window it advertises. Congestion control protects the network in between, using the sender’s own estimate.</Q>
 <Q q="The client sends SYN and gets RST back. What happened?">The machine is reachable, but nothing is listening on that port (or something actively rejected it). You’d see “connection refused”.</Q>
 <Q q="Why does a server show thousands of connections in TIME_WAIT? Is that bad?">It’s closing lots of short connections itself. It’s normal and cheap in itself. It becomes a problem when you run out of local ports for new outgoing connections, and reusing connections solves it.</Q>
+<Q q="Over a VPN, small requests work but large ones hang. What do you suspect?">The MTU. Large packets don’t fit through the tunnel, and the message saying so is probably being blocked.</Q>
 <Q q="You send two messages over TCP and the other side reads them as one. Is that a bug?">Not in TCP. It’s a byte stream with no message edges. Your protocol needs its own, such as a length in front of each message.</Q>
