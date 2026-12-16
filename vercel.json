@@ -2,6 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "astro",
   "cleanUrls": true,
-  "trailingSlash": false,
-  "redirects": [{ "source": "/", "destination": "/networks", "permanent": false }]
+  "trailingSlash": false
 }
