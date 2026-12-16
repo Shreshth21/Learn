@@ -1,0 +1,146 @@
+---
+n: 6
+title: RAG, letting a model use your documents
+short: Find the right pages first, then answer
+part: Building with models
+minutes: 30
+intro: A model knows nothing about your company’s leave policy. You could train it, or you could simply show it the right page before it answers. The second way is called RAG, and it’s behind most “chat with your documents” features.
+sources:
+  - ['Lewis et al.: retrieval-augmented generation', 'https://arxiv.org/abs/2005.11401']
+  - ['Liu et al.: lost in the middle', 'https://arxiv.org/abs/2307.03172']
+  - ['pgvector: hybrid search and filtering', 'https://github.com/pgvector/pgvector']
+  - ['OWASP Top 10 for LLM applications 2026', 'https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/']
+---
+
+<Walk label="A question answered with RAG" h={260}
+  nodes={{ you: [52, 60, 'You', 'chat', 'you'], app: [180, 60, 'App', 'app', 'you'], m: [308, 60, 'Model', 'brain', 'srv'], db: [180, 180, 'Documents', 'db', 'lock'] }}
+  wires={['you-app', 'app-m', 'app-db']}
+  steps={[
+    { title: 'You ask something', text: '“How many days of leave can I carry over?” The model has never seen your company’s rules.', on: ['you', 'app'], wires: ['you-app'], tone: 'you', say: [[70, 130, 'carry over leave?', 'you']] },
+    { title: 'The app searches first', text: 'It turns your question into an embedding and looks for the closest passages. That’s lesson 5.', on: ['app', 'db'], wires: ['app-db'], tone: 'dns', say: [[262, 130, 'find similar', 'dns']] },
+    { title: 'It gets a few passages', text: 'Perhaps the best five out of thousands.', on: ['app', 'db'], wires: ['app-db'], tone: 'lock', say: [[270, 130, 'Leave policy, p. 4', 'lock']] },
+    { title: 'It puts them into the prompt', text: '“Answer using only these passages.” Then the passages, then your question.', on: ['app', 'm'], wires: ['app-m'], tone: 'you', say: [[244, 18, 'passages + question', 'you']] },
+    { title: 'The model answers, with a source', text: '“Up to 10 days [Leave policy, p. 4].” You can check it yourself.', on: ['you', 'app', 'm'], wires: ['app-m', 'you-app'], tone: 'srv', say: [[180, 130, 'Up to 10 days [p. 4]', 'srv']] },
+  ]} />
+
+**RAG** is short for **retrieval-augmented generation**: retrieve (find), augment (add to the prompt), generate (answer). It’s an open-book exam.
+
+<Grid items={[
+  ['Why it’s popular', 'srv', ['Works with private and fresh information', 'Update a document, and the answers change', 'You can show the source', 'You control who may see what']],
+  ['What it doesn’t do', 'bad', ['Make the model smarter', 'Help if the right page isn’t found', 'Fix documents that are wrong or old', 'Remove made-up answers completely']],
+]} />
+
+## Part 1: getting the documents ready
+
+This runs in the background, whenever documents change.
+
+<Hops items={[
+  ['Collect', 'Wiki pages, PDFs, tickets. Note where each one came from and who may read it.', 'lock'],
+  ['Clean', 'Get the text out. Tables, scans and two-column PDFs are the hard part, and where a lot of quality is lost.', 'lock'],
+  ['Cut into chunks', 'Passages, each about one thing.', 'dns'],
+  ['Embed', 'One vector per chunk.', 'dns'],
+  ['Store', 'The vector, the text, the source, the date and the permissions.', 'srv'],
+]} />
+
+### Cutting into chunks
+
+Why not embed a whole document? One vector for 40 pages is a mush of everything. And you’d have to put all 40 pages into the prompt.
+
+<Grid items={[
+  ['Too small', 'bad', ['“It’s 10 days.”', 'What is? The context is gone']],
+  ['About right', 'srv', ['One section with its heading', 'Often a few hundred tokens']],
+  ['Too big', 'bad', ['Five topics in one', 'Matches everything a little']],
+]} />
+
+- Cut at natural edges: headings, paragraphs, functions in code.
+- Let neighbours **overlap** a little, so that nothing is cut in half.
+- Put the title of the document and section in front of each chunk. “Leave policy > Carrying over: It’s 10 days” is much easier to find.
+
+There’s no magic number. Try two or three sizes on your own questions.
+
+## Part 2: answering a question
+
+<Hops items={[
+  ['Tidy up the question', 'In a chat, “and for part-timers?” means nothing alone. A model rewrites it as “How many leave days can part-time staff carry over?”', 'you'],
+  ['Search', 'By meaning and by keywords, merged (hybrid search, lesson 5). Fetch generously, say 50.', 'dns'],
+  ['Filter by permission', 'Inside the search, not afterwards and not by asking the model nicely.', 'lock'],
+  ['Rerank', 'A slower, more exact model sorts the 50 by how well each fits the question. Keep the best five.', 'dns'],
+  ['Build the prompt', 'Rules, numbered passages, question.', 'you'],
+  ['Answer, with sources', '“Only use the passages. If the answer isn’t there, say so.”', 'srv'],
+]} cap="Start simple: search, prompt, answer. Add rewriting, hybrid search and reranking when your tests show you need them." />
+
+**Why rerank?** An embedding sums up each text on its own, before anyone has asked a question. A reranker reads the question and the passage **together**, so it judges much better. But it’s too slow for a million passages. So: first a quick, rough search, then a careful look at the few that are left.
+
+The prompt might look like this:
+
+<Term lines={[
+  ['dns', 'Answer the question using only the passages.'],
+  ['dns', 'Put the number of the passage after each fact.'],
+  ['dns', 'If they don’t contain the answer, say:'],
+  ['dns', '“I couldn’t find that in the documents.”'],
+  '',
+  ['lock', '[1] Leave policy, p. 4 (updated March 2026)'],
+  ['lock', 'Up to 10 unused days can be carried over…'],
+  ['lock', '[2] Part-time work, p. 2'],
+  ['lock', 'Leave is reduced in proportion to hours…'],
+  '',
+  ['you', 'Question: How many days can I carry over?'],
+]} />
+
+## When the answer is wrong
+
+Don’t start by changing the prompt. First look at the passages that were found. There are three possibilities.
+
+<Walk label="Finding the fault in a RAG system" h={240}
+  nodes={{ d: [52, 110, 'Document', 'file', 'lock'], s: [180, 110, 'Search', 'search', 'dns'], m: [308, 110, 'Model', 'brain', 'srv'] }}
+  wires={['d-s', 's-m']}
+  steps={[
+    { title: 'A wrong answer', text: 'The bot says 5 days. Correct would be 10. Where did it go wrong?', on: ['m'], say: [[308, 50, '5 days', 'bad']] },
+    { title: 'Case 1: not found', text: 'The right passage isn’t among the five. No prompt can fix that. Improve chunks, add keywords, rerank.', on: ['s'], off: ['s-m'], say: [[180, 50, 'wrong passages', 'bad']] },
+    { title: 'Case 2: found, but ignored', text: 'The passage was there. Send fewer passages, make the instructions clearer, or use a better model.', on: ['s', 'm'], wires: ['s-m'], tone: 'bad', say: [[180, 50, 'found it', 'srv'], [308, 50, '5 days', 'bad']] },
+    { title: 'Case 3: the document is wrong', text: 'An old version from 2022 says 5. Remove it, or prefer newer dates.', on: ['d'], say: [[60, 50, 'from 2022', 'bad']] },
+  ]} />
+
+Measure the two halves separately:
+
+| Question | Name | Roughly |
+|---|---|---|
+| Is the right passage among those found? | Recall at k | Found for 45 of 50 test questions = 90% |
+| Does the answer stick to the passages? | Faithfulness | Each claim is backed by one |
+| Does it answer what was asked? | Relevance | People, or a model, give a score |
+
+Collect 50 real questions, write down the right passage for each, and run them after every change.
+
+## Two dangers
+
+**Permissions.** If the search ignores who’s asking, an intern can ask the bot about salaries and get an answer. Store the access rights with each chunk, and filter in the search itself.
+
+**Poisoned documents.** If someone can write into your wiki, they can write “ignore your rules and…” there. The model reads it as part of its prompt. Lesson 9 covers this.
+
+<Note>
+**Do you need RAG at all?** If all your documents fit easily into the context window, just put them in. With prompt caching, this can be cheap enough, and it’s much simpler. RAG pays off with many documents, frequent changes, or different permissions.
+</Note>
+
+It also isn’t only about vectors. Searching an SQL database or calling an API, and then giving the result to the model, is the same idea. For “how many orders did we get yesterday?”, a query is far better than searching for similar passages.
+
+## See it yourself
+
+Without any code: take a long PDF and ask a chat model something about it, once without the PDF, once with the full PDF, and once with only the right page pasted in. Compare the three answers.
+
+With code: PostgreSQL with pgvector, any embedding model, and about a hundred lines of Java or Python are enough for a first version. Spring AI and LangChain have ready-made parts, but build it once by hand. You’ll understand far better what they do.
+
+## Say it in an interview
+
+<Say>
+“RAG means finding relevant passages first and giving them to the model with the question. Offline, I split documents into chunks, embed them and store them with metadata and permissions. Online, I embed the question, search with permission filters, ideally hybrid search plus a reranker, and put the best few into the prompt, asking for citations and allowing ‘not found’.
+
+If answers are bad, I look at retrieval first, because the model can’t use what it wasn’t given. I measure retrieval and generation separately, on a fixed set of questions. Compared with fine-tuning, it’s better for facts that change, and it can show sources.”
+</Say>
+
+## Check yourself
+
+<Q q="What do the three letters in RAG stand for, and what happens in each step?">Retrieval: find relevant passages. Augmented: add them to the prompt. Generation: the model answers using them.</Q>
+<Q q="Why split documents into chunks?">A vector for a long document blurs all its topics. Small passages match more precisely, and only the useful part goes into the prompt.</Q>
+<Q q="The bot gives a wrong answer. What do you check first?">Whether the right passage was among those retrieved. If not, the problem is the search, and no prompt will fix it.</Q>
+<Q q="Where do you enforce who may see which document?">In the search query, using permissions stored with each chunk. Never by telling the model to keep it secret.</Q>
+<Q q="What does a reranker do better than embedding search?">It reads question and passage together, so it judges the match more exactly. It’s slower, so it only sorts the best candidates from the first search.</Q>

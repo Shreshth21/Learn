@@ -1,0 +1,159 @@
+---
+n: 5
+title: Embeddings and vector search
+short: Searching by meaning, not by words
+part: Building with models
+minutes: 25
+intro: Someone searches for “can’t log in”. The help page is called “Reset your password”. Not one word in common, and yet it’s the right page. Embeddings make that work.
+sources:
+  - ['Reimers, Gurevych: Sentence-BERT', 'https://arxiv.org/abs/1908.10084']
+  - ['Malkov, Yashunin: HNSW', 'https://arxiv.org/abs/1603.09320']
+  - ['pgvector: vector search in PostgreSQL', 'https://github.com/pgvector/pgvector']
+  - ['Cormack et al.: reciprocal rank fusion', 'https://doi.org/10.1145/1571941.1572114']
+---
+
+<Walk label="Finding the closest text on a map of meaning" h={260}
+  nodes={{ q: [180, 70, 'I can’t log in', 'search', 'you'], a: [70, 70, 'Reset password', 'file', 'lock'], b: [280, 180, 'Refund rules', 'file', 'lock'], c: [90, 185, 'Account locked', 'file', 'lock'] }}
+  steps={[
+    { title: 'Texts become points', text: 'A special model reads each help page and gives it a place on a map. Pages with similar meaning land close together.', on: ['a', 'b', 'c'] },
+    { title: 'Your question gets a place too', text: 'The same model places “I can’t log in” on the same map.', on: ['q'], say: [[180, 24, 'new point', 'you']] },
+    { title: 'Measure the distance', text: 'Which pages are nearest? Not one word has to match.', on: ['q', 'a', 'b', 'c'], wires: ['q-a', 'q-c', 'q-b'], tone: 'dns', dash: true },
+    { title: 'Take the closest', text: '“Reset password” and “Account locked” win. “Refund rules” is far away.', on: ['q', 'a', 'c'], wires: ['q-a', 'q-c'], tone: 'srv', say: [[90, 134, 'close', 'srv'], [280, 120, 'far', 'mid']] },
+  ]} cap="A flat map has two directions. Real embeddings have hundreds or thousands." />
+
+## What an embedding is
+
+An **embedding** is a list of numbers that stands for the meaning of a text. You get it from an embedding model, which is a different and usually much smaller and cheaper one than the model you chat with.
+
+<Term lines={[
+  ['you', '"I can\'t log in"'],
+  ['srv', '[0.021, -0.113, 0.094, 0.008, …]'],
+  '',
+  ['you', '"Reset your password"'],
+  ['srv', '[0.018, -0.107, 0.101, 0.015, …]'],
+]} cap="Invented numbers. A single one means nothing to us. Only the comparison between two lists does." />
+
+How does the model learn this? It’s shown pairs of texts that belong together, such as a question and its answer, and learns to move them closer and push others apart.
+
+Pictures can have embeddings too. With some models they share one map with text, so you can search photos by typing “dog on a beach”.
+
+## How close is close?
+
+The usual measure is **cosine similarity**. It looks at the direction in which two lists point, and ignores how long they are.
+
+<Grid items={[
+  ['Near 1', 'srv', ['Same direction', 'Similar meaning']],
+  ['Near 0', 'mid', ['At a right angle', 'Nothing in common']],
+  ['Near −1', 'bad', ['Opposite directions', 'Rare with real text']],
+]} />
+
+A tiny example with two numbers each:
+
+| Pair | Calculation | Result |
+|---|---|---|
+| (3, 4) and (6, 8) | (18 + 32) ÷ (5 × 10) | 1.00 |
+| (3, 4) and (4, 3) | (12 + 12) ÷ (5 × 5) | 0.96 |
+| (3, 4) and (4, −3) | (12 − 12) ÷ (5 × 5) | 0.00 |
+
+Multiply the matching numbers, add them up, divide by the two lengths.
+
+Don’t read too much into one value. With one model 0.8 may be a great match, with another an average one. Compare scores from the same model only with each other.
+
+## Finding the closest among millions
+
+Comparing the question with every stored vector is exact. For a few thousand that’s fine. For ten million, on every search, it’s too slow. So we use an index that’s a little less exact: **approximate nearest neighbour** search.
+
+<Walk label="Searching a graph of neighbours" h={240}
+  nodes={{ s: [50, 60, 'Start', 'door', 'mid'], a: [150, 150, 'Point A', 'file', 'lock'], b: [240, 70, 'Point B', 'file', 'lock'], g: [312, 165, 'Nearest', 'file', 'srv'] }}
+  wires={['s-a', 'a-b', 'b-g', 's-b']}
+  steps={[
+    { title: 'Each point knows its neighbours', text: 'HNSW builds a web of links between nearby points, before any search happens.', on: ['s', 'a', 'b', 'g'], wires: ['s-a', 'a-b', 'b-g', 's-b'], tone: 'mid' },
+    { title: 'Start somewhere', text: 'On the top level there are few points and long links, like motorways.', on: ['s'], say: [[110, 24, 'start', 'mid']] },
+    { title: 'Jump to whoever is closer', text: 'Of all the neighbours, take the one nearest to your question.', on: ['s', 'b'], wires: ['s-b'], tone: 'dns', say: [[150, 24, 'closer', 'dns']] },
+    { title: 'Until nobody is closer', text: 'Only a small part of the points was checked. That’s why it’s fast.', on: ['b', 'g'], wires: ['b-g'], tone: 'srv', say: [[290, 24, 'found it', 'srv']] },
+  ]} cap="The catch: now and then it misses the true nearest. How many it finds is called recall, and you can trade speed against it." />
+
+| Index | Idea | Trade-off |
+|---|---|---|
+| None | Compare with all | Exact, slow when large |
+| IVF | Group the points, search only the nearest groups | Quick to build, uses less memory |
+| HNSW | Walk through a web of neighbours | Better speed for the same recall. Slower to build, more memory |
+
+## Where to keep them
+
+- **Already using PostgreSQL?** The `pgvector` extension adds a vector column and both kinds of index. Your data, permissions and joins stay in one place. It’s a good first choice.
+- **Search engines** such as Elasticsearch and OpenSearch can do vectors as well as keywords.
+- **Dedicated vector databases** make sense with very many vectors or special needs.
+
+```sql
+CREATE EXTENSION vector;
+CREATE TABLE pages (
+  id bigserial PRIMARY KEY,
+  body text,
+  embedding vector(1024) -- see your model
+);
+CREATE INDEX ON pages
+  USING hnsw (embedding vector_cosine_ops);
+
+-- <=> cosine distance: small = close
+SELECT id, body FROM pages
+ORDER BY embedding <=> $1 LIMIT 5;
+```
+
+## Keywords aren’t dead
+
+Meaning search has blind spots. Ask for error code `ERR-4711`, and it may happily return `ERR-4712`, because they “mean” nearly the same. Names, codes and rare words need exact matching.
+
+So good systems do both and merge the two lists. This is **hybrid search**. A popular way to merge is **reciprocal rank fusion**: each list gives a result 1 ÷ (60 + its place), and you add them up.
+
+| Document | Meaning | Keywords | Points |
+|---|---|---|---|
+| A | 1st | 3rd | 1/61 + 1/63 = 0.0323 |
+| B | 2nd | 1st | 1/62 + 1/61 = 0.0325 |
+| C | 3rd | not found | 1/63 = 0.0159 |
+
+B wins narrowly, because it’s near the top of both lists. The method only uses places, so it doesn’t matter that the two scores aren’t comparable.
+
+<Note>
+**Changing the embedding model means starting over.** Each model has its own map. You can’t compare points from two of them, so all your texts must be embedded again.
+</Note>
+
+## Beyond search
+
+- **Recommendations:** articles close to the one you’re reading.
+- **Duplicates:** two support tickets about the same problem.
+- **Grouping:** what are people complaining about this week?
+- **Sorting:** which category’s examples is this text closest to?
+
+## See it yourself
+
+```
+pip install sentence-transformers
+```
+
+```python
+from sentence_transformers import SentenceTransformer, util
+
+model = SentenceTransformer("all-MiniLM-L6-v2")
+q = model.encode("I can't log in")
+for t in ["Reset your password", "Refund rules", "Account locked"]:
+    print(t, float(util.cos_sim(q, model.encode(t))))
+```
+
+It’s a small free model that runs on a laptop. Try your own sentences.
+
+## Say it in an interview
+
+<Say>
+“An embedding is a vector that represents the meaning of a text, so similar texts are close together, usually measured with cosine similarity. To search, I embed the documents in advance, embed the query with the same model, and find the nearest vectors.
+
+At scale I use an approximate index such as HNSW, which trades a bit of recall for a lot of speed. Pure vector search is weak on codes and names, so I’d combine it with keyword search and merge the results. If we already run PostgreSQL, I’d start with pgvector.”
+</Say>
+
+## Check yourself
+
+<Q q="Why can embedding search find a page that shares no words with the question?">It compares meaning, not words. Both texts were placed close together by the model, because they’re about the same thing.</Q>
+<Q q="What does “approximate” mean in approximate nearest neighbour?">It may miss some of the true closest results. In return, it checks only a small part of the data.</Q>
+<Q q="Users search for part numbers and get similar but wrong ones. What do you add?">Keyword search, combined with the vector search. Exact strings are a weak spot of embeddings.</Q>
+<Q q="Can you switch to a better embedding model and keep the old vectors?">No. Vectors from different models can’t be compared. You have to embed everything again.</Q>
+<Q q="What is the cosine similarity of (3, 4) and (6, 8)?">1. They point in exactly the same direction. Length doesn’t matter.</Q>

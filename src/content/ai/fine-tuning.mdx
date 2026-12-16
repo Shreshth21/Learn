@@ -1,0 +1,126 @@
+---
+n: 8
+title: Fine-tuning, and when not to
+short: Prompt, RAG or training?
+part: Making it good
+minutes: 22
+intro: “Should we train our own model?” It’s a favourite question in meetings and interviews. The answer is usually “not yet”, and after this lesson you can explain why.
+sources:
+  - ['Hu et al.: LoRA', 'https://arxiv.org/abs/2106.09685']
+  - ['Dettmers et al.: QLoRA', 'https://arxiv.org/abs/2305.14314']
+  - ['Hugging Face: LoRA', 'https://huggingface.co/docs/peft/package_reference/lora']
+  - ['Hugging Face: quantization', 'https://huggingface.co/docs/transformers/quantization/overview']
+  - ['Hinton et al.: distillation', 'https://arxiv.org/abs/1503.02531']
+---
+
+<Walk label="Choosing between prompting, RAG and fine-tuning" h={240}
+  nodes={{ p: [60, 110, 'Prompting', 'chat', 'you'], r: [180, 110, 'RAG', 'search', 'lock'], f: [300, 110, 'Fine-tuning', 'tool', 'srv'] }}
+  wires={['p-r', 'r-f']}
+  steps={[
+    { title: 'Something isn’t good enough', text: 'Your support bot gives poor answers. What do you change?', on: ['p', 'r', 'f'] },
+    { title: 'First: a better prompt', text: 'Clear rules, good examples, perhaps a stronger model. It takes hours, and it’s often enough.', on: ['p'], say: [[70, 40, 'hours', 'you']] },
+    { title: 'Is knowledge missing? RAG', text: 'It doesn’t know your products or last week’s prices. Training wouldn’t help much here. Show it the facts.', on: ['r'], say: [[180, 40, 'it doesn’t know', 'lock']] },
+    { title: 'Is behaviour wrong? Fine-tuning', text: 'It knows enough, but doesn’t keep to your tone or format, even with good examples. Now training makes sense.', on: ['f'], say: [[280, 40, 'it doesn’t behave', 'srv']] },
+    { title: 'They work together', text: 'A model trained for your style can still get its facts from RAG.', on: ['p', 'r', 'f'], wires: ['p-r', 'r-f'], tone: 'srv' },
+  ]} cap="The rule of thumb: RAG for what it knows, fine-tuning for how it behaves." />
+
+## What fine-tuning is
+
+You take a finished model and train it a bit further, on your own examples. Its numbers really change.
+
+An example is usually a pair: this input, that ideal answer.
+
+<Term lines={[
+  ['you', 'Input:  Wet book!!! I want my money back'],
+  ['srv', 'Answer: {"category": "damaged", "tone": "angry"}'],
+  '---',
+  ['you', 'Input:  when will 4711 come'],
+  ['srv', 'Answer: {"category": "delivery", "tone": "neutral"}'],
+]} cap="You’d collect hundreds or thousands of these. Quality counts for more than quantity: the model copies your mistakes too." />
+
+| | Prompting | RAG | Fine-tuning |
+|---|---|---|---|
+| Changes | The text you send | The text you send | The model itself |
+| Good for | Nearly everything, to begin with | Facts that are private or change | Style, format, a narrow task |
+| Effort | Hours | Days to weeks | Weeks, plus collecting data |
+| New information | Edit the prompt | Update the document | Train again |
+| Shows sources | No | Yes | No |
+| Prompt length | Can get long | Long | Short |
+
+### Why it’s bad at facts
+
+It sounds natural to “train it on our documents”. But facts learned in training are blurred, can’t be checked against a source, and go out of date. Change one price, and you’d have to train again. And you can’t give different people different access, because everything is in the same model.
+
+### When it does pay off
+
+- You need a very consistent format or tone, and examples in the prompt aren’t enough.
+- You do one narrow task a huge number of times. A small fine-tuned model can then match a large one, at less cost and delay.
+- You have special language, such as medical notes or your own programming language.
+
+## Training only a little: LoRA
+
+A model with 7 billion numbers is heavy to train in full. **LoRA** has a clever trick: leave the big model as it is and train a small add-on.
+
+<Walk label="LoRA adds small matrices next to a frozen model" h={240}
+  nodes={{ m: [90, 110, 'Big model', 'brain', 'mid'], l: [270, 110, 'Small add-on', 'box', 'srv'] }}
+  wires={['m-l']}
+  steps={[
+    { title: 'One big table of numbers', text: 'A model consists of many such tables. Say one is 1,000 by 1,000. That’s a million numbers to train.', on: ['m'], say: [[110, 40, '1,000,000 numbers', 'mid']] },
+    { title: 'Freeze it', text: 'None of them will be changed.', on: ['m'], say: [[90, 40, 'frozen', 'lock']] },
+    { title: 'Add two thin tables', text: 'One is 1,000 by 8, the other 8 by 1,000. Multiplied together, they’re as large as the big one.', on: ['m', 'l'], wires: ['m-l'], tone: 'srv', say: [[270, 40, '16,000 numbers', 'srv']] },
+    { title: 'Train only those', text: 'That’s 1.6% of the numbers. It needs far less memory, and the result is a small file.', on: ['l'], say: [[270, 40, '1.6%', 'srv']] },
+    { title: 'Swap them like lenses', text: 'One big model, with one small add-on per task or per customer.', on: ['m', 'l'], wires: ['m-l'], tone: 'srv', say: [[90, 40, 'one model', 'mid'], [270, 40, 'many add-ons', 'srv']] },
+  ]} cap="The 8 is called the rank. Larger means more room to learn, and more to train." />
+
+Training only a small part has a general name: **PEFT**, parameter-efficient fine-tuning.
+
+## Making models smaller
+
+### Quantisation
+
+Each number in a model is normally stored with 16 bits. With **quantisation** you use fewer bits and accept some rounding.
+
+<Bars unit="GB" rows={[
+  ['16 bits per number', [['14', 14, 'bad']]],
+  ['8 bits', [['7', 7, 'dns']]],
+  ['4 bits', [['3.5', 3.5, 'srv']]],
+]} cap="Weights only, for a model with 7 billion numbers: 7 billion × 2 bytes = 14 GB. Running it needs some extra memory." />
+
+That’s how you can run a decent model on a laptop. At 8 bits you’ll hardly notice a difference in most tasks. At 4 bits you may, so test it. **QLoRA** combines both: a 4-bit model with LoRA training on top.
+
+### Distillation
+
+A large model (the teacher) answers many examples, and a small one (the student) learns from those answers. The student becomes good at that task while being far cheaper to run. Check the terms first, because some providers restrict training on their output.
+
+## Hosted or your own?
+
+<Grid items={[
+  ['Through an API', 'you', ['Start today, no GPUs', 'The strongest models', 'Pay per token', 'Data leaves your systems: check the contract']],
+  ['Open-weight model on your own machines', 'srv', ['Data stays with you', 'You can change it freely', 'GPUs cost money even when idle', 'You run it, update it and secure it']],
+]} />
+
+“Open weights” means you can download the numbers. It doesn’t always mean that everything is allowed, so read the licence.
+
+<Note>
+**Don’t train without a test.** Before you begin, you need a set of examples with a score (lesson 9), and the score of a good prompt. Otherwise you can’t say whether the training helped, and sometimes it makes the model worse at everything else.
+</Note>
+
+## See it yourself
+
+With Ollama or LM Studio, you can run a small open-weight model on your laptop. Load the same model with 8 and with 4 bits. Compare the size of the file, the speed, and the answers to ten of your own questions.
+
+## Say it in an interview
+
+<Say>
+“I’d go in order: first a better prompt with examples, then RAG if it lacks knowledge, and fine-tuning only if the behaviour still isn’t right. Fine-tuning is good for style, format and narrow high-volume tasks. It’s poor for facts that change, since updating means retraining and there are no sources.
+
+If I fine-tune, I’d use LoRA: the base model stays frozen, and only small low-rank matrices are trained, so it’s much cheaper. For running it, quantisation to 8 or 4 bits cuts memory at a small loss of quality. And before any of this I’d want an evaluation set to prove that it helps.”
+</Say>
+
+## Check yourself
+
+<Q q="Your bot should answer questions about a price list that changes weekly. Fine-tune?">No. Use RAG or a direct database query. With fine-tuning you’d have to retrain every week, and it would still be unreliable.</Q>
+<Q q="What does LoRA train?">Two small matrices next to each chosen large one. The original weights stay frozen.</Q>
+<Q q="How much memory do the weights of a 7-billion-parameter model need at 4 bits?">About 3.5 GB: 7 billion times half a byte.</Q>
+<Q q="When can a small fine-tuned model beat a large general one?">On one narrow, frequent task with good training examples. It’s then cheaper and faster, with similar quality for that task.</Q>
+<Q q="What do you need before you start fine-tuning?">A good prompt as a baseline, a test set with a clear score, and enough clean examples.</Q>

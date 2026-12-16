@@ -1,7 +1,10 @@
 ---
 /** The search box in a sheet. Any element with [data-search-open] opens it, and so does the / key. */
+import { COURSES, type CourseId } from '../courses'
+interface Props { course: CourseId }
+const { course } = Astro.props
 ---
-<dialog class="search" aria-label="Search the lessons">
+<dialog class="search" data-course={course} data-tries={COURSES[course].tries.join('|')} aria-label="Search the lessons">
   <form method="dialog" role="search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
     <input type="search" placeholder="Search the lessons" aria-label="Search the lessons" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
@@ -37,21 +40,21 @@
 </style>
 <script>
   import { highlight, makeSearch, snippet, type Hit } from '../search'
-  const dlg = document.querySelector<HTMLDialogElement>('.search')!, input = dlg.querySelector('input')!, out = dlg.querySelector<HTMLElement>('.out')!
+  const dlg = document.querySelector<HTMLDialogElement>('.search')!, input = dlg.querySelector('input')!, out = dlg.querySelector<HTMLElement>('.out')!, course = dlg.dataset.course!
   let find: ReturnType<typeof makeSearch> | undefined, failed = false, sel = -1, shown = 8
 
   const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e }
   const marked = (cls: string, parts: { t: string; on: boolean }[]) => { const e = el('span', cls); parts.forEach((p) => e.append(p.on ? el('mark', '', p.t) : p.t)); return e }
   const row = (h: Hit) => {
     const a = el('a') as HTMLAnchorElement
-    a.href = '/networks/' + h.id.replace(/#$/, '')
+    a.href = `/${course}/` + h.id.replace(/#$/, '')
     a.append(marked('h', highlight(h.heading || h.lesson, h)), marked('s', snippet(h)))
     a.append(el('span', 'l', h.question ? `${h.lesson}, check yourself` : h.lesson))
     return a
   }
   const tryThese = () => {
     const w = el('div', 'try')
-    for (const t of ['CORS', 'NAT', 'three-way handshake', 'PrivateLink', '502']) { const b = el('button', '', t) as HTMLButtonElement; b.type = 'button'; b.onclick = () => { input.value = t; draw(); input.focus() }; w.append(b) }
+    for (const t of dlg.dataset.tries!.split('|')) { const b = el('button', '', t) as HTMLButtonElement; b.type = 'button'; b.onclick = () => { input.value = t; draw(); input.focus() }; w.append(b) }
     return w
   }
   const draw = () => {
@@ -77,7 +80,7 @@
     dlg.showModal(); document.documentElement.style.overflow = 'hidden'
     input.select(); draw()
     if (find) return
-    try { failed = false; const r = await fetch('/networks/search.json'); if (!r.ok) throw r; find = makeSearch(await r.json()) } catch { failed = true }
+    try { failed = false; const r = await fetch(`/${course}/search.json`); if (!r.ok) throw r; find = makeSearch(await r.json()) } catch { failed = true }
     draw()
   }
   dlg.addEventListener('close', () => { document.documentElement.style.overflow = '' })

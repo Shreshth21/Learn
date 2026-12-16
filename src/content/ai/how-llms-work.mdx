@@ -1,0 +1,122 @@
+---
+n: 1
+title: How a language model works
+short: It guesses the next word, again and again
+part: How models work
+minutes: 22
+intro: ChatGPT, Claude and Gemini all do one simple thing at heart. They guess what comes next. This lesson shows how that becomes an answer, and why it can be wrong.
+sources:
+  - ['Brown et al.: language models are few-shot learners', 'https://arxiv.org/abs/2005.14165']
+  - ['Ouyang et al.: training models to follow instructions', 'https://arxiv.org/abs/2203.02155']
+  - ['Kalai et al.: why language models hallucinate', 'https://arxiv.org/abs/2509.04664']
+  - ['Hugging Face: how text is generated', 'https://huggingface.co/docs/transformers/generation_strategies']
+---
+
+<Walk label="A model writing an answer word by word" h={230}
+  nodes={{ you: [54, 120, 'Your text', 'chat', 'you'], m: [180, 120, 'Model', 'brain', 'srv'], out: [306, 120, 'Next word', 'file', 'dns'] }}
+  wires={['you-m', 'm-out']}
+  steps={[
+    { title: 'You write something', text: 'The model receives your text. Nothing else. It doesn’t open a database or look anything up.', on: ['you', 'm'], wires: ['you-m'], tone: 'you', say: [[180, 40, 'The capital of France is', 'you']] },
+    { title: 'It scores every possible next word', text: 'Not one answer, but a chance for each word it knows.', on: ['m', 'out'], wires: ['m-out'], tone: 'srv', say: [[70, 40, 'Paris 92%', 'srv'], [176, 40, 'a 3%', 'mid'], [276, 40, 'located 1%', 'mid']] },
+    { title: 'One is picked', text: 'Usually a likely one. Here it’s “Paris”.', on: ['out'], say: [[180, 40, 'Paris', 'dns']] },
+    { title: 'It’s added to the text', text: 'Now the text is one word longer, and the whole thing goes back in.', on: ['you', 'm'], wires: ['you-m'], tone: 'you', say: [[180, 40, 'The capital of France is Paris', 'you']] },
+    { title: 'Again, until it’s done', text: 'Next comes “.”, and then a special “I’m finished” sign. That’s why answers appear bit by bit.', on: ['you', 'm', 'out'], wires: ['you-m', 'm-out'], tone: 'srv', say: [[180, 40, 'stop', 'srv']] },
+  ]} cap="The percentages are made up for this example. In this course: blue is you and your app, green is the model, amber is a helper in between, purple is your own documents, red is trouble." />
+
+That’s a **large language model** (LLM). Large, because it’s built from billions of numbers. Language, because text goes in and text comes out. (Many can also take pictures or sound.)
+
+Strictly, it works with **tokens**, which are pieces of words. That’s lesson 2. “Word” is close enough for now.
+
+## Why guessing is enough
+
+To guess the next word well, you have to pick up a lot. Try these:
+
+- “The trophy didn’t fit in the suitcase because it was too …”
+- “17 + 25 = …”
+- “`for (int i = 0; i <` …”
+
+To continue them well, you need something about the world, about sums and about code. Nobody typed in those rules. The model picked up patterns that help it guess.
+
+## Where the knowledge comes from
+
+<Hops items={[
+  ['1. Pre-training', 'The model reads an enormous amount of text with the next word hidden. It guesses, sees the right word, and its numbers are nudged a little. This is repeated a huge number of times. It’s by far the most expensive step.', 'srv'],
+  ['2. Learning to be helpful', 'Now it’s shown good answers to instructions. Before this step, it might continue your question with more questions.', 'dns'],
+  ['3. Learning from preferences', 'People, or other models, judge which of two answers is better. It learns to give more like the better one.', 'you'],
+]} cap="You’ll also hear the names fine-tuning for step 2 and RLHF (reinforcement learning from human feedback) for step 3." />
+
+The numbers that get adjusted are called **parameters** or **weights**. After training they’re frozen.
+
+<Grid items={[
+  ['Training', 'dns', ['Finds the numbers', 'Weeks or months on many GPUs', 'Done by the company that makes the model']],
+  ['Inference', 'srv', ['Uses the numbers to answer', 'Seconds', 'Happens every time you send something']],
+]} />
+
+**GPUs** are used for both, because the work is mostly multiplying huge tables of numbers, and a GPU does thousands of those at once.
+
+## Three things that follow from this
+
+### It doesn’t look things up
+
+The model isn’t a database with your answer in a row somewhere. It produces likely text. Most of the time, the likely text is also true. Sometimes it’s just plausible: a book that doesn’t exist, a method that isn’t in the library. That’s called a **hallucination**, and lesson 9 is about it.
+
+### It stops at a date
+
+Training ends at some point, the **knowledge cutoff**. The model knows nothing that happened later, and nothing about your company’s private documents, unless you put it into the text. Lesson 6 is about doing that well.
+
+### It doesn’t remember you
+
+Calls are independent. A chat only seems to have a memory, because the app sends the whole conversation again every time.
+
+<Seq actors={[['Chat app', 'you'], ['Model', 'srv']]} msgs={[
+  [0, 1, '“I’m Asha.”', '', 'you'],
+  [1, 0, '“Hi Asha!”', '', 'srv'],
+  { bar: 'The model has already forgotten this', tone: 'mid' },
+  [0, 1, 'All of the above + “My name?”', 'The app sends everything again', 'you'],
+  [1, 0, '“You’re Asha.”', 'It just read it in the text', 'srv'],
+]} cap="So long chats get slower and cost more: every message carries all the earlier ones. Some apps also store notes about you and add them to the text." />
+
+## Is it thinking?
+
+People disagree about the word. What we can say is what it does:
+
+- It handles problems it hasn’t seen in exactly that form.
+- It also makes mistakes no person would make, and sounds just as sure.
+- Some models are trained to write down intermediate steps first. These are often called **reasoning models**. They do better on maths and code, but take longer and use more tokens.
+
+<Note>
+**A good picture to keep:** a very well-read intern with no internet access, who rarely says “I’m not sure” unless you make that easy. Useful, quick, and you check the work.
+</Note>
+
+## AI, machine learning, LLM: what’s what?
+
+<Layers items={[
+  ['Artificial intelligence', 'Any software that does something we’d call clever. Chess programs too.', 'mid'],
+  ['Machine learning', 'It learns patterns from examples instead of following written rules. Spam filters, for example.', 'mid'],
+  ['Deep learning', 'Machine learning with neural networks that have many layers.', 'mid'],
+  ['Large language models', 'Deep learning on text.', 'srv'],
+]} />
+
+## See it yourself
+
+Open any chat model and try:
+
+1. “Complete this with one word: The opposite of cold is”. Run it a few times.
+2. The same with “My favourite colour is”. Now you’ll see more variety, because many words are likely.
+3. Ask for three books on a very narrow topic, then check whether they all exist.
+
+## Say it in an interview
+
+<Say>
+“An LLM predicts the next token. It takes the text so far, gives every possible next token a probability, one is chosen, it’s appended, and that repeats. It learned this from huge amounts of text, and was then tuned to follow instructions and match human preferences.
+
+Three things follow. It can be fluent and wrong, because it produces likely text and doesn’t look up facts. It only knows things up to its training cutoff. And it’s stateless, so the application has to send the conversation and any extra knowledge with each request.”
+</Say>
+
+## Check yourself
+
+<Q q="What does a language model actually output at each step?">A probability for every token it knows. One of them is then picked and added to the text.</Q>
+<Q q="How does a chatbot remember what you said earlier?">The app sends the earlier messages again with each request. The model itself keeps nothing between calls.</Q>
+<Q q="What’s the difference between training and inference?">Training finds the model’s numbers, once and at great cost. Inference uses those fixed numbers to answer a request.</Q>
+<Q q="Why might a model not know about last week’s news?">Its training ended before that. It can only know if the app puts the news into the text, for example from a web search.</Q>
+<Q q="Does the model learn from your chat while you’re talking?">No. Its weights don’t change. It only uses what’s in the current text. (A provider may use chats to train later models, depending on its terms and your settings.)</Q>

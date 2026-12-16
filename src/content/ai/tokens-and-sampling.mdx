@@ -1,0 +1,119 @@
+---
+n: 2
+title: Tokens, context and temperature
+short: The three settings that matter most
+part: How models work
+minutes: 25
+intro: Why do you pay per token? Why does a long chat “forget” its beginning? And what does temperature do? This lesson answers the questions that come up on day one.
+sources:
+  - ['Sennrich et al.: splitting words into pieces (BPE)', 'https://arxiv.org/abs/1508.07909']
+  - ['Hugging Face: tokenization algorithms', 'https://huggingface.co/docs/transformers/tokenizer_summary']
+  - ['Holtzman et al.: top-p sampling', 'https://arxiv.org/abs/1904.09751']
+  - ['Liu et al.: lost in the middle', 'https://arxiv.org/abs/2307.03172']
+---
+
+<Walk label="Text being split into tokens and turned into numbers" h={230}
+  nodes={{ t: [54, 130, 'Your text', 'chat', 'you'], k: [180, 130, 'Tokenizer', 'tool', 'dns'], m: [306, 130, 'Model', 'brain', 'srv'] }}
+  wires={['t-k', 'k-m']}
+  steps={[
+    { title: 'You write a sentence', text: 'Computers work with numbers, so the text has to become numbers first.', on: ['t'], say: [[180, 40, 'She spoke annoyingly', 'you']] },
+    { title: 'It’s cut into tokens', text: 'Common words stay whole. Rarer ones are split into pieces.', on: ['t', 'k'], wires: ['t-k'], tone: 'you', say: [[60, 40, 'She', 'dns'], [130, 40, 'spoke', 'dns'], [212, 40, 'annoying', 'dns'], [290, 40, 'ly', 'dns']] },
+    { title: 'Each piece has a number', text: 'It’s just its place in a fixed list, the vocabulary. The model only ever sees these numbers.', on: ['k', 'm'], wires: ['k-m'], tone: 'dns', say: [[60, 40, '412', 'srv'], [130, 40, '9630', 'srv'], [212, 40, '27811', 'srv'], [290, 40, '306', 'srv']] },
+    { title: 'And back again', text: 'The model answers with numbers too. They’re turned back into text for you.', on: ['t', 'k', 'm'], wires: ['t-k', 'k-m'], tone: 'srv', say: [[180, 40, '306 → “ly”', 'srv']] },
+  ]} cap="Made-up numbers. Every model family has its own list and splits text its own way." />
+
+## Tokens
+
+A **token** is a piece of text: a word, part of a word, a comma, a space with a word. Why not simply use words? Because the list would never be complete. With pieces, any new word can be built: `annoying` + `ly`.
+
+A rough rule for English: **one token is about four characters**, or three quarters of a word. So 1,000 words are around 1,300 tokens.
+
+<Bars unit="tokens" rows={[
+  ['A short chat message', [['', 30, 'you']]],
+  ['One page of text', [['670', 670, 'you']]],
+  ['A 10-page document', [['6700', 6700, 'you']]],
+]} cap="Estimates, at 500 words a page. Other languages and code often need more tokens for the same length." />
+
+Tokens explain some odd behaviour:
+
+- **You pay per token**, for input and for output. Output usually costs more.
+- **Speed is measured in tokens per second.** A long answer takes longer.
+- **Counting letters is hard.** If “strawberry” arrives as two or three pieces, the model never sees its letters one by one.
+
+## The context window
+
+The **context window** is how many tokens the model can handle at once. Everything must fit in there:
+
+<Hops items={[
+  ['System prompt', 'Standing instructions from the app.', 'dns'],
+  ['Earlier messages', 'All of them, sent again each time.', 'you'],
+  ['Documents you added', 'And results from tools.', 'lock'],
+  ['Your new message', 'Often the smallest part.', 'you'],
+  ['The answer', 'It needs room as well.', 'srv'],
+]} cap="All of this together must stay below the limit, for example 200,000 tokens. Sizes differ a lot between models. Check the model’s page for input and output limits." />
+
+When a chat gets too long, the app has to drop or summarise something, often the oldest part. That’s when it “forgets” what you said at the start.
+
+### Bigger isn’t always better
+
+It’s tempting to paste in everything. There are three reasons not to:
+
+1. **Cost.** You pay for all those tokens on every request.
+2. **Delay.** The model has to read it all first.
+3. **Attention.** Models can miss things in long texts. One well-known study found they used facts at the start and end better than facts in the middle. How strong this effect is differs between models, but the habit is good either way: send what’s needed, and put the important part first or last.
+
+## Choosing the next token
+
+The model gives a score to every token. The scores become chances, and then one is picked. How strictly we pick is up to us.
+
+**Temperature** changes the chances before picking. Here’s the same moment at three settings, for “The weather today is …”:
+
+<Bars unit="%" rows={[
+  ['Temperature 0.5', [['sunny 87', 86.7, 'srv'], ['12', 11.7, 'dns'], ['', 1.6, 'you']]],
+  ['Temperature 1', [['sunny 67', 66.5, 'srv'], ['24', 24.5, 'dns'], ['9', 9, 'you']]],
+  ['Temperature 2', [['sunny 51', 50.7, 'srv'], ['cold 31', 30.7, 'dns'], ['odd 19', 18.6, 'you']]],
+]} cap="Worked out from the scores 2, 1 and 0 for sunny, cold and odd. Low temperature makes the favourite stronger. High temperature evens things out." />
+
+<Grid items={[
+  ['Low (0 to 0.3)', 'srv', ['Nearly always the likeliest token', 'For pulling out data, sorting into categories, code']],
+  ['Higher (0.7 to 1)', 'you', ['More variety', 'For ideas, stories, names']],
+]} />
+
+Two more settings you’ll see:
+
+- **Top-k:** only consider the k likeliest tokens.
+- **Top-p:** only consider the likeliest tokens that together make up p, say 90%. If the model is sure, that may be one token. If it’s unsure, it may be a hundred.
+
+Change the temperature or top-p, not both at once. And some newer models don’t let you change them at all.
+
+<Note>
+**Temperature 0 doesn’t mean “always the same”.** Tiny rounding differences on the GPUs, or an updated model, can still change the answer. And it doesn’t mean “correct” either. It means “the likeliest”, and that can be wrong every single time.
+</Note>
+
+Other limits you set: a **maximum number of output tokens** (the answer is cut off there, even in the middle of a sentence) and **stop sequences** (stop when this text appears).
+
+## See it yourself
+
+Search for “tokenizer playground” and paste in:
+
+- A normal English sentence
+- The same sentence in Hindi
+- Some Java code
+
+Compare the number of tokens. If you have an API key, send the same prompt five times with temperature 0, then five times with 1.
+
+## Say it in an interview
+
+<Say>
+“Models read and write tokens, which are word pieces, roughly four characters each in English. Price and speed depend on tokens. The context window is the maximum number of tokens the model can handle at once, and it covers the instructions, the history, any documents and the answer.
+
+Temperature controls how random the choice of the next token is. I’d use a low one for extraction or classification, and a higher one for creative work. I don’t rely on identical answers, even at zero. And I don’t fill the window just because I can: more tokens cost more, take longer and can hide the important part.”
+</Say>
+
+## Check yourself
+
+<Q q="Why do models use tokens and not whole words?">A list of all words would be endless. With pieces, a limited list can build any word, including new ones and typos.</Q>
+<Q q="Roughly how many tokens is a 3,000-word article?">About 4,000, using the rule that a token is around three quarters of an English word.</Q>
+<Q q="What happens when a chat no longer fits into the context window?">The app has to drop or summarise part of it. The model can’t see what was dropped.</Q>
+<Q q="You’re extracting invoice numbers. Which temperature?">As low as possible. You want the likeliest answer, not variety.</Q>
+<Q q="Does temperature 0 stop hallucinations?">No. It makes the choice predictable. If the likeliest text is wrong, you’ll just get the same wrong answer more reliably.</Q>

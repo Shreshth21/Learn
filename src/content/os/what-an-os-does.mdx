@@ -1,0 +1,112 @@
+---
+n: 1
+title: What an operating system does
+short: The kernel, and how your program asks it for things
+part: Running programs
+minutes: 20
+intro: Your program can’t touch the disk, the screen or the network by itself. It has to ask. This lesson shows who it asks, and how.
+sources:
+  - ['Linux manual: system calls', 'https://man7.org/linux/man-pages/man2/syscalls.2.html']
+  - ['Linux manual: errors', 'https://man7.org/linux/man-pages/man3/errno.3.html']
+  - ['Linux manual: strace', 'https://man7.org/linux/man-pages/man1/strace.1.html']
+  - ['Linux manual: vDSO', 'https://man7.org/linux/man-pages/man7/vdso.7.html']
+---
+
+<Walk label="A program reading a file through the kernel" h={252}
+  nodes={{ app: [60, 60, 'Your program', 'app', 'you'], kern: [180, 160, 'Kernel', 'shield', 'dns'], disk: [300, 60, 'Disk', 'disk', 'srv'] }}
+  wires={['app-kern', 'kern-disk']}
+  steps={[
+    { title: 'Your program wants a file', text: 'It can do sums by itself. But reading a file means using the disk, and it isn’t allowed to touch that.', on: ['app'], say: [[180, 30, 'I need notes.txt', 'you']] },
+    { title: 'It asks the kernel', text: 'The kernel is the core of the operating system. Asking it for something is called a system call.', on: ['app', 'kern'], wires: ['app-kern'], tone: 'you', say: [[70, 130, 'read()', 'you']] },
+    { title: 'The kernel checks, then does it', text: 'Does the file exist? Are you allowed to read it? If so, the kernel talks to the disk.', on: ['kern', 'disk'], wires: ['kern-disk'], tone: 'dns', say: [[288, 140, 'fetch block', 'dns']] },
+    { title: 'Your program gets the data', text: 'The kernel copies the bytes into your program’s memory, and your program carries on from the next line.', on: ['app', 'kern'], wires: ['app-kern'], tone: 'srv', say: [[70, 130, 'here you go', 'srv']] },
+  ]} cap="In this course: blue is your program, amber is the kernel, green is the hardware, purple is a lock, red is trouble." />
+
+An operating system (Linux, Windows, macOS, Android) sits between programs and the machine. It has three jobs.
+
+<Grid items={[
+  ['Share', 'dns', ['Many programs, a few CPU cores, one memory', 'Give everyone a fair turn and some space']],
+  ['Protect', 'lock', ['One program must not read or break another', 'Check permission before every risky action']],
+  ['Simplify', 'srv', ['Programs see “files” and “connections”', 'Not disk blocks and network card signals']],
+]} />
+
+## Two modes
+
+The CPU itself enforces the rules. It runs in one of two modes.
+
+<Grid items={[
+  ['User mode', 'you', ['Your app, the browser, the JVM, your shell', 'Can compute and use its own memory', 'Can’t touch hardware or other programs']],
+  ['Kernel mode', 'dns', ['The kernel and its drivers', 'Can do anything']],
+]} />
+
+If user-mode code tries something forbidden, the CPU stops it and hands control to the kernel.
+
+That’s why a crashing app usually doesn’t take the machine down, but a faulty driver inside the kernel can.
+
+## A system call, step by step
+
+A **system call** is the only door from your program into the kernel. Linux has several hundred of them. You rarely call them yourself: libraries do it for you. Java’s `Files.readString` ends up as `openat`, `read` and `close`.
+
+<Hops items={[
+  ['Your code calls a normal function', 'For example, read in the C library, or a Java method that leads to it.', 'you'],
+  ['The library prepares the request', 'It puts the number of the system call and its inputs into CPU registers (tiny, very fast storage inside the CPU).', 'you'],
+  ['A special instruction switches the CPU to kernel mode', 'It can only enter the kernel at one fixed place, so a program can’t jump into the middle of it.', 'dns'],
+  ['The kernel checks and works', 'If it has to wait for the disk, it lets another program use the CPU meanwhile.', 'dns'],
+  ['Back to user mode', 'With a result, or an error such as “no such file”.', 'srv'],
+]} />
+
+The round trip costs more than an ordinary function call. So it’s better to make few large requests than many small ones. That’s what **buffering** is.
+
+<Bars unit="calls" rows={[
+  ['Reading 1,000 bytes, one at a time', [['1000', 1000, 'bad']]],
+  ['With an 8 KB buffer', [['', 1, 'srv']]],
+]} cap="Same data. In Java, this is why you wrap a stream in a BufferedInputStream, whose default buffer is 8,192 bytes." />
+
+A few questions, such as “what time is it?”, are asked so often that Linux usually answers them without entering the kernel at all. It shares a small read-only area with every program, called the vDSO.
+
+## Being interrupted
+
+How does the kernel get control back if a program never makes a system call? The hardware interrupts.
+
+<Grid items={[
+  ['Interrupt', 'srv', ['Comes from a device, at any moment', 'A key was pressed, a packet arrived', 'A timer ticked: “this program’s turn is over”']],
+  ['Exception', 'bad', ['Caused by the program’s own instruction', 'Dividing by zero, using a bad address', 'Or touching memory that isn’t loaded yet, which is normal (lesson 7)']],
+  ['System call', 'you', ['The program asked on purpose']],
+]} />
+
+All three do the same thing: the CPU stops what it’s doing, switches to kernel mode and runs the kernel’s code for that event. Then it goes back.
+
+<Note>
+**Kernel or operating system?** The kernel is the core that runs in kernel mode. The operating system is the kernel plus everything that makes it usable: the shell, system libraries, services and tools. Ubuntu and Android both use the Linux kernel, but they’re very different operating systems.
+</Note>
+
+## See it yourself
+
+```
+# every system call of "cat" (Linux)
+strace cat /etc/hostname
+
+# just count them
+strace -c ls
+
+# which kernel am I running?
+uname -r
+```
+
+In the first one, look for `openat`, `read`, `write` and `close`. You may need to install strace.
+
+## Say it in an interview
+
+<Say>
+“The operating system manages the hardware, shares it between programs and keeps them apart. Programs run in user mode, where they can’t touch hardware. When one needs a file or the network, it makes a system call: the CPU switches to kernel mode, the kernel checks and does the work, and then control returns.
+
+System calls cost more than normal function calls, so we buffer I/O to make fewer of them. The kernel also gets control through interrupts. The timer interrupt is what lets it take the CPU back from a program that never stops.”
+</Say>
+
+## Check yourself
+
+<Q q="Why can’t a normal program read the disk directly?">It runs in user mode, and the CPU refuses hardware instructions there. If programs could, any of them could read every file, ignoring permissions.</Q>
+<Q q="What’s the difference between a system call and a function call?">A function call jumps to other code in your own program. A system call switches the CPU into kernel mode and runs kernel code, with checks. It costs more.</Q>
+<Q q="A program is stuck in an endless loop. Why doesn’t the whole computer freeze?">A hardware timer keeps interrupting it. At each interrupt the kernel gets control and can give the CPU to someone else.</Q>
+<Q q="Why does a BufferedReader make reading faster?">It asks the kernel for a big block at once and then serves small reads from memory. That’s far fewer system calls.</Q>
+<Q q="Is the shell part of the kernel?">No. It’s an ordinary user-mode program that starts other programs, using system calls like everyone else.</Q>

@@ -1,0 +1,138 @@
+---
+n: 3
+title: Threads
+short: Several workers inside one process
+part: Running programs
+minutes: 25
+intro: A web server handles many people at once. One way is to give each request its own worker, all inside the same program. Those workers are threads.
+sources:
+  - ['Linux manual: pthreads', 'https://man7.org/linux/man-pages/man7/pthreads.7.html']
+  - ['Java API: Thread', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html']
+  - ['JEP 444: virtual threads', 'https://openjdk.org/jeps/444']
+  - ['JEP 491: virtual threads without pinning', 'https://openjdk.org/jeps/491']
+---
+
+<Walk label="One server process with two threads" h={252}
+  nodes={{ t1: [62, 56, 'Thread 1', 'thread', 'you'], t2: [62, 176, 'Thread 2', 'thread', 'dns'], core: [180, 116, 'One core', 'cpu', 'srv'], db: [302, 116, 'Database', 'db', 'mid'] }}
+  wires={['t1-core', 't2-core', 'core-db']}
+  steps={[
+    { title: 'Two requests arrive', text: 'The server gives each one its own thread. There’s only one CPU core here, so one thread runs at a time.', on: ['t1', 't2'], say: [[180, 34, 'request A', 'you'], [180, 206, 'request B', 'dns']] },
+    { title: 'Thread 1 runs', text: 'It reads request A and asks the database for something.', on: ['t1', 'core', 'db'], wires: ['t1-core', 'core-db'], tone: 'you', say: [[258, 74, 'query', 'you']] },
+    { title: 'Thread 1 has to wait', text: 'The answer takes 20 ms. That’s forever for a CPU. Thread 1 goes to sleep.', on: ['db'], say: [[180, 34, 'sleeping', 'mid']] },
+    { title: 'Thread 2 uses the gap', text: 'The core switches to thread 2 and works on request B. Nobody sits idle.', on: ['t2', 'core'], wires: ['t2-core'], tone: 'dns', say: [[180, 206, 'working', 'dns']] },
+    { title: 'The answer comes back', text: 'Thread 1 is ready again and finishes request A when it gets its turn.', on: ['t1', 'core', 'db'], wires: ['t1-core', 'core-db'], tone: 'srv', say: [[258, 74, 'result', 'srv']] },
+  ]} cap="One core, two requests in progress. They overlap, but only one instruction stream runs at any instant." />
+
+## What’s shared, what isn’t
+
+Threads live inside a process. They share nearly everything.
+
+<Grid items={[
+  ['Shared by all threads', 'srv', ['The heap: all objects', 'Global (static) variables', 'Open files and connections', 'The code']],
+  ['Private to each thread', 'you', ['Its stack: local variables', 'Its registers, including where it is in the code']],
+]} />
+
+Sharing makes it cheap to pass data around. It’s also the source of nearly every threading bug: two threads changing the same object at once (lesson 5).
+
+| | Process | Thread |
+|---|---|---|
+| Memory | Own | Shared with its siblings |
+| Create and switch | Slower | Faster |
+| Talk to another | Needs help from the kernel | Just use the same variable |
+| If one crashes | Others survive | Can bring down the whole process |
+| Good for | Isolation | Sharing work |
+
+A browser uses separate processes for different sites, so a broken or hostile page can’t easily reach the others. A Java server uses threads, because requests share caches and connection pools.
+
+## Concurrency is not parallelism
+
+<Grid items={[
+  ['Concurrency', 'you', ['Dealing with many things at once', 'One cook, three pots: switch between them', 'Works on a single core']],
+  ['Parallelism', 'srv', ['Doing many things at once', 'Three cooks, three pots', 'Needs several cores']],
+]} />
+
+## The context switch
+
+When a core changes from one thread to another, that’s a **context switch**.
+
+<Hops items={[
+  ['Stop thread 1', 'Because its time is up, or it has to wait.', 'you'],
+  ['Save its registers', 'Everything needed to continue later.', 'dns'],
+  ['Pick the next thread', 'The scheduler’s decision. That’s lesson 4.', 'dns'],
+  ['Load thread 2’s registers', 'If it belongs to another process, switch to that process’s memory map as well.', 'dns'],
+  ['Thread 2 continues', 'At first slowly: the CPU’s caches are full of thread 1’s data.', 'srv'],
+]} />
+
+That last point is often the bigger cost. So thousands of threads that all want the CPU make things slower, not faster.
+
+## How many threads?
+
+Creating a thread costs time and memory, so servers keep a **thread pool**: a fixed set of threads that take jobs from a queue.
+
+- **CPU work** (compressing, calculating): about one thread per core. More just adds switching.
+- **Waiting work** (calling a database or another service): more, because most of them are asleep.
+
+A common starting formula is **cores × (1 + wait time ÷ compute time)**. With 8 cores and requests that wait 90 ms and compute for 10 ms: 8 × (1 + 9) = 80 threads.
+
+<Note>
+**Treat that as a first guess, then measure.** If all 80 threads need a database connection and the pool has 20, then 60 of them just queue there.
+</Note>
+
+## Virtual threads
+
+A classic Java thread (a **platform thread**) is a thin cover over an operating system thread. While it waits for the database, that expensive OS thread is stuck with it.
+
+Java 21 added **virtual threads**. The JVM manages them, and they borrow an OS thread, called the **carrier**, only while they’re computing.
+
+<Walk label="Virtual threads sharing one carrier" h={252}
+  nodes={{ v1: [62, 56, 'Virtual 1', 'thread', 'you'], v2: [62, 176, 'Virtual 2', 'thread', 'dns'], car: [298, 116, 'Carrier', 'cpu', 'srv'] }}
+  wires={['v1-car', 'v2-car']}
+  steps={[
+    { title: 'Virtual thread 1 gets on', text: 'The JVM puts it on a carrier, which is a real operating system thread. It runs normal code.', on: ['v1', 'car'], wires: ['v1-car'], tone: 'you', say: [[190, 44, 'mounted', 'you']] },
+    { title: 'It waits, so it gets off', text: 'It calls the database. The JVM parks it in the heap and frees the carrier.', on: ['v1'], say: [[190, 44, 'waiting, parked', 'mid']] },
+    { title: 'Virtual thread 2 gets on', text: 'The same carrier now runs someone else. Nothing was wasted.', on: ['v2', 'car'], wires: ['v2-car'], tone: 'dns', say: [[190, 196, 'mounted', 'dns']] },
+    { title: 'Thread 1 comes back', text: 'Its data arrived, so it gets on any free carrier. Your code just looks like ordinary blocking code.', on: ['v1', 'car'], wires: ['v1-car'], tone: 'srv', say: [[190, 44, 'mounted again', 'srv']] },
+  ]} />
+
+So a server can have a huge number of them, one per request.
+
+- They help when threads mostly **wait**. They don’t make calculations faster.
+- Don’t pool them. They’re cheap: create one per task.
+- Limits still matter. Use a semaphore to protect the database from a flood.
+- In Java 21 to 23, a virtual thread that blocked inside `synchronized` held on to its carrier (**pinning**). Java 24 fixed that.
+
+## See it yourself
+
+```
+# threads of one process (Linux)
+ps -T -p <pid>
+
+# all threads of a Java process, and what each is doing
+jstack <pid>
+
+# context switches per second: the "cs" column
+vmstat 1
+```
+
+```java
+try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+  for (int i = 0; i < 10_000; i++)
+    pool.submit(() -> { Thread.sleep(1000); return null; });
+} // finishes in about a second or so, not 10,000
+```
+
+## Say it in an interview
+
+<Say>
+“A process has its own memory. Threads live inside a process and share its heap and open files, but each has its own stack. So threads are cheaper to create and to switch between, and they communicate easily, but they need synchronisation, and one bad thread can take down the process.
+
+Switching threads costs time, mostly through cold caches. So for CPU-bound work I’d size the pool near the number of cores, and for I/O-bound work larger. In modern Java, virtual threads suit I/O-heavy servers: they give up the OS thread while they wait.”
+</Say>
+
+## Check yourself
+
+<Q q="Two threads call the same method. Do they share its local variables?">No. Each has its own stack, so each call gets its own copies. But if a local variable points to an object on the heap, that object can be shared.</Q>
+<Q q="Why doesn’t adding threads always make a program faster?">CPU-bound threads can’t use more cores than exist. Extra ones add context switches, cold caches and fights over locks.</Q>
+<Q q="Can you have concurrency on a single core?">Yes. The core switches between threads, so several are in progress. They just never run at the same instant.</Q>
+<Q q="Would virtual threads speed up an image-resizing service?">Not really. Resizing is CPU work, so the number of cores is the limit. They help when threads spend their time waiting.</Q>
+<Q q="Why not put virtual threads in a pool?">Pools exist to reuse something expensive. Virtual threads are cheap. If you need to limit how many do something at once, use a semaphore.</Q>

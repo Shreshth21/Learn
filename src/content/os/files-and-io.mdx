@@ -1,0 +1,139 @@
+---
+n: 8
+title: Files and I/O
+short: Descriptors, caches, and serving thousands at once
+part: Memory and files
+minutes: 30
+intro: You saved the file and the program said “done”. Is it on the disk? Not necessarily. This lesson follows a write all the way down, then shows how one thread can look after thousands of connections.
+sources:
+  - ['Linux manual: open', 'https://man7.org/linux/man-pages/man2/open.2.html']
+  - ['Linux manual: inode', 'https://man7.org/linux/man-pages/man7/inode.7.html']
+  - ['Linux manual: fsync', 'https://man7.org/linux/man-pages/man2/fsync.2.html']
+  - ['Linux manual: epoll', 'https://man7.org/linux/man-pages/man7/epoll.7.html']
+  - ['Linux manual: process limits', 'https://man7.org/linux/man-pages/man2/getrlimit.2.html']
+---
+
+<Walk label="A write going through the page cache" h={222}
+  nodes={{ app: [52, 110, 'Program', 'app', 'you'], pc: [180, 110, 'Page cache', 'ram', 'dns'], disk: [308, 110, 'Disk', 'disk', 'srv'] }}
+  wires={['app-pc', 'pc-disk']}
+  steps={[
+    { title: 'Your program writes', text: 'write() copies your data into the kernel’s memory. That area is called the page cache.', on: ['app', 'pc'], wires: ['app-pc'], tone: 'you', say: [[116, 50, 'write()', 'you']] },
+    { title: 'The kernel says “done”', text: 'That was very fast, because nothing has reached the disk yet.', on: ['app', 'pc'], say: [[116, 50, 'done', 'dns'], [308, 50, 'nothing yet', 'mid']] },
+    { title: 'If the power fails now…', text: '…the data is gone. It only existed in memory.', on: ['pc'], off: ['pc-disk'], say: [[180, 50, 'lost', 'bad']] },
+    { title: 'Normally, it’s written a bit later', text: 'The kernel collects changes and writes them in the background, often within half a minute.', on: ['pc', 'disk'], wires: ['pc-disk'], tone: 'dns', say: [[244, 50, 'later', 'dns']] },
+    { title: 'fsync: “really write it”', text: 'fsync waits until the device reports that the data is stored. Slow, but then it’s safe.', on: ['app', 'pc', 'disk'], wires: ['app-pc', 'pc-disk'], tone: 'srv', say: [[180, 50, 'fsync()', 'srv']] },
+  ]} />
+
+This is why a database calls **fsync** on its log when you commit. And it’s why commits are the slow part, and why databases like to group several into one fsync.
+
+Reading works the other way round. The first read comes from the disk and stays in the page cache. The second comes straight from memory.
+
+<Bars unit="µs" rows={[
+  ['From memory', [['', 0.1, 'srv']]],
+  ['From a fast SSD', [['100', 100, 'dns']]],
+]} cap="Rough sizes only: about 0.1 µs against 100 µs. A spinning disk takes several thousand, because an arm has to move." />
+
+## File descriptors
+
+When you open a file, the kernel gives you a small number, a **file descriptor**. You use it for everything after that. Three are open from the start:
+
+| Number | Name | Normally |
+|---|---|---|
+| 0 | Standard input | Your keyboard |
+| 1 | Standard output | Your screen |
+| 2 | Standard error | Your screen, for errors |
+
+That explains `command > out.txt 2>&1`: send 1 to a file, then send 2 to wherever 1 goes.
+
+Sockets, pipes and devices get descriptors too. It’s the famous Unix idea: **nearly everything looks like a file**, so the same read and write work on all of them.
+
+<Note>
+**“Too many open files”** means you’ve hit the limit on descriptors. Every open connection counts. First look for a leak: connections or files that are opened and never closed. In Java, use try-with-resources. Raise the limit only if the number is really justified.
+</Note>
+
+## What a file is
+
+<Grid items={[
+  ['The directory', 'you', ['A list of names', 'Each name points to an inode number']],
+  ['The inode', 'dns', ['Size, owner, permissions, times', 'Where the data is on the disk', 'Not the name!']],
+  ['The data', 'srv', ['Blocks, spread over the disk']],
+]} />
+
+Because the name is separate, one file can have several names.
+
+- A **hard link** is another name for the same inode. Delete one name, and the file stays until the last one is gone.
+- A **symbolic link** is a small file that contains a path. If the target disappears, the link is broken.
+
+And here’s a real-life puzzle. You delete a 50 GB log file, but the disk stays full. Why? A program still has it open. The name is gone, but the data is only freed when the last descriptor is closed. Restart that program, or make it reopen its log.
+
+**Permissions** come in threes: owner, group, others. Each can read (4), write (2) and execute (1). So `chmod 640` means the owner can read and write (6), the group can read (4), and others get nothing (0).
+
+**Journaling.** Creating a file changes several places on the disk. If the power fails in the middle, they don’t match. So most file systems, such as ext4, first note what they’re about to do in a journal, and repair themselves from it at the next start. Databases use the same idea and call it the write-ahead log.
+
+## Waiting for many things
+
+A read from a network connection may have to wait for data. What should the thread do meanwhile?
+
+<Grid items={[
+  ['Blocking', 'mid', ['Sleep until data arrives', 'Simple code', 'One thread per connection']],
+  ['Non-blocking', 'dns', ['Return at once: “nothing yet”', 'Asking again and again wastes CPU']],
+  ['Readiness (epoll)', 'srv', ['“Wake me when any of these has data”', 'One thread, thousands of connections']],
+]} />
+
+<Walk label="An event loop using epoll" h={260}
+  nodes={{ a: [54, 50, 'Asha', 'phone', 'you'], b: [54, 125, 'Ravi', 'phone', 'you'], c: [54, 200, 'Meera', 'phone', 'you'], ep: [190, 125, 'epoll', 'router', 'dns'], t: [310, 125, 'One thread', 'thread', 'srv'] }}
+  wires={['a-ep', 'b-ep', 'c-ep', 'ep-t']}
+  steps={[
+    { title: 'Three connections are open', text: 'It could be thirty thousand. Most are quiet most of the time.', on: ['a', 'b', 'c'], wires: ['a-ep', 'b-ep', 'c-ep'], tone: 'mid', say: [[250, 50, 'watch these three', 'dns']] },
+    { title: 'The thread sleeps', text: 'It asks epoll: tell me when something happens. It uses no CPU.', on: ['ep'], say: [[290, 70, 'sleeping', 'mid']] },
+    { title: 'Ravi and Meera send something', text: 'The kernel notes that these two connections have data.', on: ['b', 'c', 'ep'], wires: ['b-ep', 'c-ep'], tone: 'you', say: [[270, 206, '2 are ready', 'dns']] },
+    { title: 'The thread gets a short list', text: 'Only the ready ones, not all thirty thousand. It handles Ravi, then Meera.', on: ['ep', 't'], wires: ['ep-t'], tone: 'srv', say: [[260, 70, 'Ravi, Meera', 'srv']] },
+    { title: 'Then it sleeps again', text: 'This circle is called an event loop.', on: ['ep'], say: [[290, 70, 'sleeping', 'mid']] },
+  ]} />
+
+Nginx, Node.js, Redis and Netty all work this way on Linux. (macOS has kqueue, and Windows has IOCP.)
+
+The older calls `select` and `poll` need the whole list every time, and the kernel checks each one. epoll keeps the list inside the kernel and returns only what’s ready.
+
+**The one rule of event loops: never block them.** A slow calculation or a blocking database call freezes every connection on that thread.
+
+**Which to choose?** An event loop is very efficient, but the code is harder. Blocking code is easy to write. Java’s virtual threads (lesson 3) give you both: simple blocking code on top, and epoll underneath on Linux.
+
+Some neighbours you may hear about:
+
+- **Zero-copy** (`sendfile`): the kernel sends a file from the page cache to the network without copying it through your program. Kafka uses it.
+- **mmap**: a file appears as memory, and you read it like an array. Page faults load it.
+- **io_uring**: a newer Linux interface. You queue up many requests and collect the results later, with few system calls.
+
+## See it yourself
+
+```
+# what does a process have open? (Linux)
+ls -l /proc/<pid>/fd
+
+# your limit for open files
+ulimit -n
+
+# deleted files that still take up space
+sudo lsof +L1
+
+# the inode number of each file, in front
+ls -li
+```
+
+## Say it in an interview
+
+<Say>
+“A write normally goes to the page cache and returns. The kernel writes it to disk later, so for durability you need fsync. That’s what a database does with its log at commit.
+
+An open file or socket is a file descriptor. For many connections, one blocking thread each gets expensive, so servers like Nginx use an event loop: epoll tells one thread which sockets are ready. The rule is never to block that loop. With Java’s virtual threads, I can write blocking code and still get that efficiency.”
+</Say>
+
+## Check yourself
+
+<Q q="write() returned successfully. Is the data safe from a power cut?">No. It’s probably only in the page cache. Call fsync and wait for it.</Q>
+<Q q="You deleted a huge log file, but the disk is still full. Why?">A running process still has it open. The space is freed when the last descriptor closes. lsof +L1 shows which process.</Q>
+<Q q="What’s in an inode, and what isn’t?">Size, owner, permissions, times and where the data is. The name isn’t: that’s in the directory.</Q>
+<Q q="Why is epoll better than select for 10,000 connections?">select passes and checks all 10,000 each time. epoll remembers them in the kernel and returns only the ones with something to do.</Q>
+<Q q="What does chmod 750 allow?">Owner: read, write, execute (7). Group: read and execute (5). Others: nothing (0).</Q>
+<Q q="Your Node.js server freezes for everyone when one user uploads a big file to be compressed. Why?">Compressing on the event loop blocks it, so no other connection is served. Move the work to a worker thread.</Q>

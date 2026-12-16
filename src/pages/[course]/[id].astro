@@ -1,5 +1,6 @@
 ---
 import { getCollection, render } from 'astro:content'
+import { COURSE_IDS, COURSES } from '../../courses'
 import Base from '../../layouts/Base.astro'
 import Walk from '../../components/Walk.astro'
 import Seq from '../../components/Seq.astro'
@@ -15,28 +16,31 @@ import Q from '../../components/Q.astro'
 import Search from '../../components/Search.astro'
 import Table from '../../components/Table.astro'
 export async function getStaticPaths() {
-  const all = (await getCollection('networks')).sort((a, b) => a.data.n - b.data.n)
-  return all.map((lesson, i) => ({ params: { id: lesson.id }, props: { lesson, all, next: all[i + 1] } }))
+  const paths = await Promise.all(COURSE_IDS.map(async (course) => {
+    const all = (await getCollection(course)).sort((a, b) => a.data.n - b.data.n)
+    return all.map((lesson, i) => ({ params: { course, id: lesson.id }, props: { course, lesson, all, next: all[i + 1] } }))
+  }))
+  return paths.flat()
 }
-const { lesson, all, next } = Astro.props
+const { course, lesson, all, next } = Astro.props, name = COURSES[course].name
 const { Content } = await render(lesson)
 const d = lesson.data
 const components = { Walk, Seq, Hops, Layers, Bars, Term, Parts, Say, Note, Grid, Q, table: Table }
 ---
-<Base title={`${d.title} | Networks`} description={d.intro}>
-  <header class="top"><a href="/networks">Networks</a><span>Lesson {d.n} of {all.length}</span><button class="find" data-search-open aria-label="Search the lessons"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></button></header>
-  <nav class="rail" aria-label="Lessons"><a class="home" href="/networks">Networks</a><button class="searchbox" data-search-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>Search</span><kbd>/</kbd></button>{all.map((l) => <a href={`/networks/${l.id}`} aria-current={l.id === lesson.id ? 'page' : undefined}><span>{l.data.n}</span>{l.data.title}</a>)}</nav>
+<Base title={`${d.title} | ${name}`} description={d.intro}>
+  <header class="top"><a href={`/${course}`}>{name}</a><span>Lesson {d.n} of {all.length}</span><button class="find" data-search-open aria-label="Search the lessons"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></button></header>
+  <nav class="rail" aria-label="Lessons"><a class="home" href={`/${course}`}>{name}</a><button class="searchbox" data-search-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>Search</span><kbd>/</kbd></button>{all.map((l) => <a href={`/${course}/${l.id}`} aria-current={l.id === lesson.id ? 'page' : undefined}><span>{l.data.n}</span>{l.data.title}</a>)}</nav>
   <main>
     <h1>{d.title}</h1>
     <p class="intro">{d.intro}</p>
     <Content components={components} />
     <details class="src"><summary>Where these facts come from</summary><ul>{d.sources.map(([t, u]) => <li><a href={u}>{t}</a></li>)}</ul></details>
-    <div class="next" data-id={lesson.id}>
-      {next ? <a class="btn" data-finish href={`/networks/${next.id}`}>Done, next lesson</a> : <a class="btn" data-finish href="/networks">Done, finish the course</a>}
+    <div class="next" data-id={lesson.id} data-course={course}>
+      {next ? <a class="btn" data-finish href={`/${course}/${next.id}`}>Done, next lesson</a> : <a class="btn" data-finish href={`/${course}`}>Done, finish the course</a>}
       {next && <p>Next: {next.data.title}</p>}
     </div>
   </main>
-  <Search />
+  <Search course={course} />
 </Base>
 <style>
   .top { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 20px; border-bottom: 1px solid var(--line); font-size: 15px; }
@@ -62,5 +66,5 @@ const components = { Walk, Seq, Hops, Layers, Bars, Term, Parts, Say, Note, Grid
 <script>
   import { readDone, saveDone } from '../../progress'
   const box = document.querySelector<HTMLElement>('[data-id]')!
-  box.querySelector('[data-finish]')!.addEventListener('click', () => { const d = readDone(); d.add(box.dataset.id!); saveDone(d) })
+  box.querySelector('[data-finish]')!.addEventListener('click', () => { const c = box.dataset.course!, d = readDone(c); d.add(box.dataset.id!); saveDone(c, d) })
 </script>

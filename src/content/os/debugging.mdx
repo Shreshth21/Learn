@@ -1,0 +1,150 @@
+---
+n: 10
+title: Finding out why a server is slow
+short: A calm, fixed order for checking a machine
+part: In real life
+minutes: 25
+intro: “The server is slow.” Everything in this course comes together here. Four resources, a few commands, and a fixed order, so you don’t have to guess.
+sources:
+  - ['Linux manual: /proc', 'https://man7.org/linux/man-pages/man5/proc.5.html']
+  - ['Linux manual: vmstat', 'https://man7.org/linux/man-pages/man8/vmstat.8.html']
+  - ['Linux manual: iostat', 'https://man7.org/linux/man-pages/man1/iostat.1.html']
+  - ['Linux kernel: pressure stall information', 'https://docs.kernel.org/accounting/psi.html']
+  - ['Brendan Gregg: the USE method', 'https://www.brendangregg.com/usemethod.html']
+---
+
+<Walk label="Checking the four resources of a slow server" h={260}
+  nodes={{ s: [180, 50, 'Slow server', 'server', 'bad'], c: [48, 170, 'CPU', 'cpu', 'srv'], m: [136, 170, 'Memory', 'ram', 'srv'], d: [224, 170, 'Disk', 'disk', 'srv'], n: [312, 170, 'Network', 'router', 'srv'] }}
+  steps={[
+    { title: 'Something is slow', text: 'Don’t guess and don’t restart yet. There are only four things a program can be short of.', on: ['s', 'c', 'm', 'd', 'n'] },
+    { title: 'CPU: is it busy?', text: 'top shows 12% busy. It isn’t the CPU.', on: ['s', 'c'], say: [[60, 120, '12% busy', 'srv']] },
+    { title: 'Memory: is it swapping?', text: 'free shows 5 GB available, and vmstat shows no swapping. Fine.', on: ['s', 'm'], say: [[136, 120, '5 GB available', 'srv']] },
+    { title: 'Disk: is it overloaded?', text: 'iostat shows long waits for each request. There it is.', on: ['s', 'd'], say: [[224, 120, '80 ms per request', 'bad']] },
+    { title: 'Who’s doing it?', text: 'pidstat names the process: a backup that runs at noon. Move it to the night, or make it politer.', on: ['d'], say: [[224, 120, 'backup job', 'dns']] },
+  ]} cap="An example case." />
+
+For each resource, ask three questions. This is the **USE method**:
+
+<Grid items={[
+  ['Utilisation', 'you', ['How busy is it?']],
+  ['Saturation', 'dns', ['Is work queueing up for it?']],
+  ['Errors', 'bad', ['Is something failing?']],
+]} />
+
+Queues matter more than busyness. A CPU at 95% with no queue is well used. A CPU at 95% with 40 threads waiting is a problem.
+
+## The first minute
+
+```
+# load, and how it's changing
+uptime
+
+# kernel messages: OOM, disk errors
+dmesg -T | tail
+
+# CPU, memory and swap, five times
+vmstat 1 5
+
+# memory: look at "available"
+free -h
+
+# disks: waits and queue
+iostat -xz 1 3
+
+# number of connections
+ss -s
+
+# who uses the most?
+top
+```
+
+### Reading vmstat
+
+<Term lines={[
+  ' r  b   si  so   us  sy  id  wa   cs',
+  ['srv', ' 2  0    0   0   35  10  55   0  4100'],
+  ['bad', '18  0    0   0   88  12   0   0  9800'],
+  ['dns', ' 1 14    0   0    4   3  20  73  2900'],
+]} cap="Example lines, shortened. Green: healthy. Red: CPU shortage. Amber: waiting for the disk." />
+
+| Column | Means | Worry if |
+|---|---|---|
+| r | Threads running or wanting a core | Well above your number of cores, for a while |
+| b | Threads stuck waiting, usually for the disk | More than a few |
+| si, so | Swapped in and out | Not zero, for a while |
+| us, sy | CPU in user and kernel mode | sy is high: many system calls or switches |
+| wa | CPU idle while waiting for the disk | High: look at iostat |
+| cs | Context switches per second | Jumps suddenly |
+
+## What the pattern tells you
+
+<Hops items={[
+  ['CPU high, mostly user', 'Your code is computing. Find the hot thread and take a profile.', 'you'],
+  ['CPU high, mostly system', 'Too many small system calls, or lots of context switches.', 'dns'],
+  ['CPU low, load high', 'Threads are stuck on the disk or a network drive.', 'dns'],
+  ['Swapping', 'Not enough memory. Everything is slow at once.', 'bad'],
+  ['Everything is low, but requests are slow', 'The program is waiting: for a lock, a connection pool, a database or another service.', 'lock'],
+]} />
+
+That last case is very common in web services. The machine is fine. Look inside the application.
+
+## Inside a Java process
+
+```
+# which thread is using the CPU?
+top -H -p <pid>
+
+# its number in hex
+printf '%x\n' <thread id>
+
+# what is every thread doing?
+jstack <pid> > dump.txt
+```
+
+Search the dump for `nid=0x` followed by that hex number. (Newer Java versions print it as a plain decimal number.) Take **three dumps, ten seconds apart**. A thread at the same place in all three is stuck or very slow.
+
+<Grid items={[
+  ['Many BLOCKED', 'bad', ['They want a lock someone holds', 'Find who holds it, and what it’s doing']],
+  ['Many waiting for a pool', 'dns', ['No free database connection', 'Slow queries, or connections that are never returned']],
+  ['All in socket reads', 'you', ['Waiting for another service', 'Look there. Do you have timeouts?']],
+  ['GC threads busy', 'lock', ['Nearly out of heap', 'Check the GC log, take a heap dump']],
+]} />
+
+## A handy extra: pressure
+
+Newer Linux kernels can tell you directly how much time is lost to waiting.
+
+<Term lines={[
+  '$ cat /proc/pressure/memory',
+  ['dns', 'some avg10=22.40 avg60=18.11 avg300=6.02 total=…'],
+  ['bad', 'full avg10=9.75 avg60=7.90 avg300=2.35 total=…'],
+]} cap="Example. “some”: in the last 10 seconds, at least one task was waiting for memory 22% of the time. “full”: all of them were waiting at once, 10% of the time. There are files for cpu and io too." />
+
+This shows trouble earlier than percentages do, and it exists for each container too.
+
+<Note>
+**In a container, some tools lie.** `top` and `free` usually show the whole machine, not your limits. Use `docker stats` or `kubectl top pod`, and look in `/sys/fs/cgroup`: cpu.stat for throttling, and memory.events for OOM kills.
+</Note>
+
+## Before you fix anything
+
+1. **What changed?** A new release, more traffic, a scheduled job. It’s often the quickest way to the answer.
+2. **Save the evidence**: thread dumps, the output of the commands above.
+3. **Stop the pain**: roll back, add capacity, turn off a feature.
+4. **Then find the cause.** Change one thing at a time, and measure.
+
+## Say it in an interview
+
+<Say>
+“I’d first ask what changed and who’s affected. Then I check the four resources in order: CPU, memory, disk and network. For each one I look at how busy it is, whether work is queueing, and whether there are errors. I use top, vmstat, free and iostat.
+
+If the machine looks fine but requests are slow, the application is waiting. I’d take a few thread dumps and look for threads blocked on a lock, waiting for the connection pool, or stuck in a call to another service. I’d get users going again first, usually with a rollback, and keep the evidence to find the cause.”
+</Say>
+
+## Check yourself
+
+<Q q="Load is high but the CPU is mostly idle. Where do you look?">At the disk or network storage. On Linux, threads in uninterruptible waits count towards load. vmstat’s b and wa columns and iostat will show it.</Q>
+<Q q="All four resources look fine, but the API is slow. What next?">The app is waiting for something. Take thread dumps, and check locks, the connection pool, and the calls to databases and other services.</Q>
+<Q q="Why take several thread dumps?">One is a snapshot and could catch any thread anywhere. If a thread is in the same place in three dumps, it’s really stuck or slow there.</Q>
+<Q q="Your pod restarts every few hours with exit code 137. What do you check?">Probably an OOM kill. Look at kubectl describe pod for OOMKilled, then compare memory use with the limit, and look for a leak or too large a heap.</Q>
+<Q q="Why shouldn’t you restart right away?">You lose the evidence, and it will probably happen again. If users are suffering, take a thread dump first. It only takes seconds. Then restart.</Q>

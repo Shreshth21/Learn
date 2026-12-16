@@ -1,0 +1,178 @@
+---
+n: 7
+title: Tools, agents and MCP
+short: Letting a model do things
+part: Building with models
+minutes: 30
+intro: So far the model only talks. Give it tools, and it can check an order, run a query or book a room. Let it decide the steps itself, and you have an agent.
+sources:
+  - ['Yao et al.: ReAct, reasoning and acting', 'https://arxiv.org/abs/2210.03629']
+  - ['Model Context Protocol: architecture', 'https://modelcontextprotocol.io/specification/2026-07-28/architecture']
+  - ['Model Context Protocol: overview', 'https://modelcontextprotocol.io/specification/2026-07-28']
+  - ['OWASP Top 10 for LLM applications 2026', 'https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/']
+---
+
+<Walk label="A model asking for a tool" h={260}
+  nodes={{ you: [52, 60, 'You', 'chat', 'you'], app: [180, 60, 'Your code', 'app', 'you'], m: [308, 60, 'Model', 'brain', 'srv'], t: [180, 180, 'Order system', 'db', 'dns'] }}
+  wires={['you-app', 'app-m', 'app-t']}
+  steps={[
+    { title: 'You ask about an order', text: 'Your code passes the question on, together with a list of tools the model may ask for.', on: ['you', 'app', 'm'], wires: ['you-app', 'app-m'], tone: 'you', say: [[70, 130, 'where’s 4711?', 'you'], [290, 130, '+ list of tools', 'you']] },
+    { title: 'The model asks for a tool', text: 'It can’t look anything up. So it answers with a request: please call getOrder with id 4711.', on: ['app', 'm'], wires: ['app-m'], tone: 'srv', say: [[270, 130, 'getOrder(4711)', 'srv']] },
+    { title: 'Your code decides and runs it', text: 'Is this tool allowed? Does this order belong to this customer? Only then does it call the system.', on: ['app', 't'], wires: ['app-t'], tone: 'dns', say: [[270, 130, 'allowed? yes', 'dns']] },
+    { title: 'The result goes back', text: 'Your code adds it to the conversation and calls the model again.', on: ['app', 'm'], wires: ['app-m'], tone: 'you', say: [[270, 130, 'shipped, due Friday', 'dns']] },
+    { title: 'Now it can answer', text: '“Your order has been shipped and should arrive on Friday.”', on: ['you', 'app', 'm'], wires: ['you-app', 'app-m'], tone: 'srv', say: [[90, 130, 'arrives Friday', 'srv']] },
+  ]} />
+
+Remember this sentence, because it’s the key to everything else: **the model never runs anything. It only asks.** Your code decides.
+
+## Describing a tool
+
+Each tool has a name, a description and a schema for its inputs. The model chooses by reading them, so write them like documentation for a new colleague. In a real description, also say when to use the tool.
+
+```json
+{
+  "name": "get_order",
+  "description": "Status of one order",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "order_id": {
+        "type": "string",
+        "description": "Only digits, e.g. 4711"
+      }
+    },
+    "required": ["order_id"]
+  }
+}
+```
+
+<Grid items={[
+  ['Good', 'srv', ['A few clear tools that don’t overlap', 'Short results with only what’s needed', 'Helpful errors: “no order 4711, ask for the number again”']],
+  ['Bad', 'bad', ['60 tools with similar names', 'Returning 5,000 lines of JSON', 'A tool called runSql(anything)']],
+]} />
+
+This is called **tool calling** or **function calling**.
+
+## From tool call to agent
+
+Let the model ask for a tool, look at the result, and then decide **itself** what to do next, as often as it needs. That’s an **agent**: a model, tools, and a loop.
+
+<Walk label="An agent fixing a failing test" h={240}
+  nodes={{ m: [70, 110, 'Model', 'brain', 'srv'], c: [290, 110, 'Tools', 'tool', 'dns'] }}
+  wires={['m-c']}
+  steps={[
+    { title: 'Goal: make the test pass', text: 'Nobody can say beforehand which steps that takes.', on: ['m'], say: [[180, 40, 'test login fails', 'you']] },
+    { title: 'First step: look', text: 'It asks to run the test and reads the error.', on: ['m', 'c'], wires: ['m-c'], tone: 'srv', say: [[110, 40, 'run test', 'srv'], [260, 40, 'NullPointer, line 42', 'dns']] },
+    { title: 'Second step: read the code', text: 'The error told it where to look.', on: ['m', 'c'], wires: ['m-c'], tone: 'srv', say: [[110, 40, 'read file', 'srv'], [260, 40, 'user can be null', 'dns']] },
+    { title: 'Third step: change it', text: 'It adds a check and runs the test again.', on: ['m', 'c'], wires: ['m-c'], tone: 'srv', say: [[110, 40, 'edit, run test', 'srv'], [264, 40, 'passed', 'dns']] },
+    { title: 'Done', text: 'The goal is reached, so it stops and reports back.', on: ['m'], say: [[180, 40, 'fixed', 'srv']] },
+  ]} cap="Think, act, look at the result, repeat. A well-known paper calls this pattern ReAct." />
+
+In code, the heart of an agent is surprisingly small:
+
+```java
+var chat = new ArrayList<Message>();
+chat.add(user(goal));
+for (int i = 0; i < MAX_STEPS; i++) {
+  Reply r = model.call(chat, tools);
+  chat.add(r.message());
+  if (r.toolCalls().isEmpty())
+    return r.text();
+  for (ToolCall c : r.toolCalls()) {
+    // you check, you run it
+    String result =
+        allowed(c) ? run(c) : "Not allowed";
+    chat.add(toolResult(c.id(), result));
+  }
+}
+throw new StepLimitReached();
+```
+
+That’s simplified, and the names are made up. But frameworks do much the same underneath.
+
+## Do you need an agent?
+
+Often not. Each step costs time and money, and small mistakes add up. If every step works 95% of the time, then ten steps in a row succeed only about 60% of the time.
+
+<Bars unit="%" rows={[
+  ['1 step', [['95', 95, 'srv']]],
+  ['5 steps', [['77', 77, 'dns']]],
+  ['10 steps', [['60', 60, 'dns']]],
+  ['20 steps', [['36', 36, 'bad']]],
+]} cap="0.95 multiplied by itself 5, 10 and 20 times. It’s a simplification: a good agent can notice its mistakes and correct them." />
+
+| Situation | Use |
+|---|---|
+| One question, one answer | A single call |
+| Fixed steps, known in advance | Ordinary code that calls the model where needed (a workflow) |
+| Different kinds of request | One call sorts them, then a fixed path for each (routing) |
+| Steps depend on what’s found | An agent |
+
+Choose the simplest thing that works.
+
+## Keeping an agent in check
+
+<Hops items={[
+  ['Limits', 'A maximum number of steps, a time limit and a budget. Otherwise it may go round in circles.', 'dns'],
+  ['Few permissions', 'Read-only wherever possible. It acts with the user’s rights, never with more.', 'lock'],
+  ['A person for risky things', 'Sending money, deleting, writing to customers: show it first and wait for a yes.', 'you'],
+  ['A closed room', 'Code the model wrote runs in a sandbox, without access to secrets.', 'lock'],
+  ['A record', 'Log every step, tool call and result. Without that, you can’t find out what happened.', 'mid'],
+]} />
+
+Giving a model more power than its task needs is called **excessive agency**. It’s number three on OWASP’s 2026 list of risks for LLM applications.
+
+### Memory
+
+An agent’s memory is its context window. In long tasks it fills up. Usual remedies: summarise older steps, keep notes in a file, and return only short results from tools. Good agents depend heavily on what’s in the window at each moment. You’ll hear this called **context engineering**.
+
+### Several agents
+
+One coordinator can split a job and hand parts to others. This helps when the parts are independent, such as researching five topics at once. It also costs more tokens, and information gets lost on the way. Start with one.
+
+## MCP
+
+Every app has its own way to connect tools. With 5 AI apps and 20 systems, you’d have to write 100 connections. The **Model Context Protocol** (MCP) is an open standard for this. Each app speaks MCP once, each system offers it once: 25 pieces of work.
+
+<Hops items={[
+  ['Host', 'The AI application, such as a chat app or a code editor. It talks to the model.', 'you'],
+  ['Client', 'A connector inside the host. There’s one for each server.', 'you'],
+  ['Server', 'A separate small program that offers access to one system: GitHub, a database, your calendar.', 'dns'],
+  ['The system itself', 'For example GitHub.', 'lock'],
+]} />
+
+A server can offer three kinds of things:
+
+| Kind | What | Example |
+|---|---|---|
+| Tools | Functions the model can ask for | Create a ticket |
+| Resources | Data to read | A file, a table’s structure |
+| Prompts | Ready-made templates for users | “Review this pull request” |
+
+The messages are JSON-RPC. They travel over **stdio** (the server runs on your computer as a child process) or over **HTTP** (it runs elsewhere). Since the July 2026 version of the standard, each request stands on its own, with no session to set up first. That makes remote servers easier to scale.
+
+<Note>
+**An MCP server is someone else’s software with access to your things.** Install only ones you trust, give them few rights, and remember that the text they return goes straight into your model’s context.
+</Note>
+
+## See it yourself
+
+Without code: in a chat app with web search, ask something about today’s news and look at the steps it shows. You’ll see searches, pages being read, and new searches.
+
+With code: write one tool, getWeather(city), that always returns the same text. Print every message that goes back and forth. After that, nothing about agents will seem mysterious.
+
+## Say it in an interview
+
+<Say>
+“With tool calling, I describe functions to the model, and it answers with the name and arguments of one it wants. My code validates that, runs it and returns the result. The model never executes anything itself.
+
+An agent puts this in a loop: decide, act, observe, until the goal is reached. I’d use one only if the steps can’t be known in advance, because otherwise a fixed workflow is cheaper, faster and easier to test. I’d add a step limit, least-privilege tools, approval for risky actions, and logging. MCP is an open standard for connecting such tools, so each integration is written only once.”
+</Say>
+
+## Check yourself
+
+<Q q="Who actually runs the function in tool calling?">Your code. The model only produces the name and the arguments. That’s where you put the checks.</Q>
+<Q q="What turns a model with tools into an agent?">The loop. It decides after each result what to do next, until the goal is reached or a limit stops it.</Q>
+<Q q="You need to extract five fields from every incoming invoice. Agent or not?">No. The steps are fixed. One call with structured output, followed by checks in code, is simpler and more reliable.</Q>
+<Q q="Which protections does an agent need that can send emails?">Approval before sending or a fixed list of recipients, few permissions, a step limit, and a log. And treat everything it reads as untrusted.</Q>
+<Q q="What problem does MCP solve?">Without a standard, every app needs its own connector for every system. With MCP, each side implements it once and they can all work together.</Q>

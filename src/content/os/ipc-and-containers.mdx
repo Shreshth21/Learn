@@ -1,0 +1,148 @@
+---
+n: 9
+title: Talking processes, and containers
+short: Pipes, sockets, shared memory, namespaces, cgroups
+part: In real life
+minutes: 25
+intro: Processes are walled off from each other. So how do they talk? And how do you build the walls even higher, until a process thinks it has the machine to itself? That’s a container.
+sources:
+  - ['Linux manual: pipes', 'https://man7.org/linux/man-pages/man7/pipe.7.html']
+  - ['Linux manual: shared memory', 'https://man7.org/linux/man-pages/man7/shm_overview.7.html']
+  - ['Linux manual: Unix sockets', 'https://man7.org/linux/man-pages/man7/unix.7.html']
+  - ['Linux manual: namespaces', 'https://man7.org/linux/man-pages/man7/namespaces.7.html']
+  - ['Linux kernel: cgroup v2', 'https://docs.kernel.org/admin-guide/cgroup-v2.html']
+  - ['Docker docs: security', 'https://docs.docker.com/engine/security/']
+---
+
+<Walk label="Building a container step by step" h={252}
+  nodes={{ p: [70, 110, 'Process', 'app', 'you'], k: [290, 110, 'Linux kernel', 'shield', 'dns'] }}
+  wires={['p-k']}
+  steps={[
+    { title: 'Start with a normal process', text: 'It sees every other process, the whole disk and all network cards. It can use all the memory.', on: ['p', 'k'], wires: ['p-k'], tone: 'mid', say: [[180, 40, 'sees everything', 'mid']] },
+    { title: 'Limit what it can see', text: 'Namespaces give it its own view: its own process list, its own network, its own folders. It thinks it’s process 1.', on: ['p', 'k'], wires: ['p-k'], tone: 'lock', say: [[180, 40, 'namespaces', 'lock'], [70, 190, 'I’m PID 1', 'you']] },
+    { title: 'Limit what it can use', text: 'Control groups (cgroups) set a ceiling, for example half a CPU and 512 MB.', on: ['p', 'k'], wires: ['p-k'], tone: 'lock', say: [[130, 40, 'namespaces', 'lock'], [232, 40, 'cgroups', 'lock'], [180, 190, 'at most 512 MB', 'bad']] },
+    { title: 'Give it its own files', text: 'An image holds the app and its libraries. They become its whole disk.', on: ['p', 'k'], wires: ['p-k'], tone: 'lock', say: [[92, 40, 'namespaces', 'lock'], [188, 40, 'cgroups', 'lock'], [270, 40, 'image', 'srv']] },
+    { title: 'That’s a container', text: 'There’s no small computer inside. It’s a normal process with a restricted view, on the same kernel as everyone else.', on: ['p', 'k'], wires: ['p-k'], tone: 'srv', say: [[180, 40, 'still just a process', 'srv']] },
+  ]} />
+
+We’ll come back to containers below. First, the opposite problem: getting through the walls.
+
+## How processes talk
+
+The general name is **IPC**, inter-process communication.
+
+<Hops items={[
+  ['Pipe', 'A one-way stream from one process to another. That’s the | in your shell.', 'you'],
+  ['Named pipe (FIFO)', 'The same, but with a name in the file system, so unrelated processes can find it.', 'you'],
+  ['Unix socket', 'Like a network connection, but inside one machine and without the network overhead. Two-way. Docker’s command line talks to its daemon this way by default on Linux.', 'dns'],
+  ['Network socket', 'Works across machines too. The most flexible.', 'dns'],
+  ['Shared memory', 'Both see the same piece of memory. The fastest, because nothing is copied. But you need locks again.', 'srv'],
+  ['Signal', 'Just “something happened”. Carries almost no data.', 'mid'],
+]} />
+
+### A pipe up close
+
+```
+cat access.log | grep 500 | wc -l
+```
+
+The shell starts three processes and connects the output of one to the input of the next. They all run **at the same time**.
+
+The pipe has limited space, 64 KB by default on typical Linux systems. If `grep` is slow, the pipe fills up and `cat` has to wait. If the pipe is empty, `grep` waits. It’s the producer and consumer from lesson 5, done by the kernel.
+
+| | Pipe | Unix socket | Shared memory |
+|---|---|---|---|
+| Direction | One way | Both ways | Both ways |
+| Copies data | Yes | Yes | No |
+| Needs locks | No | No | Yes |
+| Good for | Simple streams | Local services, such as a database | Very large or very frequent data |
+
+## Containers up close
+
+### Namespaces: what it sees
+
+| Namespace | Gives the container its own |
+|---|---|
+| PID | Process list and numbers |
+| Network | Network cards, addresses, ports |
+| Mount | View of the file system |
+| UTS | Host name |
+| IPC | Shared memory objects and message queues |
+| User | User IDs, so root inside can be nobody special outside |
+| Cgroup, Time | View of its control group, and certain clocks |
+
+That’s why two containers can both listen on port 8080: each has its own set of ports.
+
+### Cgroups: what it uses
+
+<Grid items={[
+  ['CPU limit', 'dns', ['Used up? The process pauses until the next period', 'It gets slow, but doesn’t die']],
+  ['Memory limit', 'bad', ['Reached, and nothing can be freed?', 'The OOM killer ends a process in the container', 'You see exit code 137']],
+]} />
+
+The JVM knows about these limits. By default, it sets its maximum heap to a quarter of the container’s memory on all but very small containers. You can change that with `-XX:MaxRAMPercentage`. Leave room for threads, class data and buffers, which live outside the heap.
+
+### Layers: what’s in the image
+
+An image is a stack of read-only layers. A running container gets one thin writable layer on top. Change a file, and it’s first copied up into that layer: **copy-on-write**, the same trick as fork in lesson 2.
+
+Remove the container, and its writable layer is gone. Data you want to keep belongs in a volume.
+
+## Container or virtual machine?
+
+<Layers items={[
+  ['Virtual machine', 'Pretend hardware, made by a hypervisor', 'lock'],
+  ['Its own full kernel', 'Takes seconds or more to boot, and needs its own memory', 'dns'],
+  ['Your app', '', 'you'],
+]} />
+
+<Layers items={[
+  ['The host’s kernel, shared', 'Nothing to boot', 'dns'],
+  ['Container', 'Namespaces and cgroups', 'lock'],
+  ['Your app', '', 'you'],
+]} cap="A container starts about as fast as a process, because it is one." />
+
+- **Containers:** light, quick, many per machine. But they share one kernel, so a hole in the kernel affects all of them.
+- **Virtual machines:** heavier, but a much stronger wall. That’s why clouds put customers in separate VMs, and your containers run inside those.
+
+<Note>
+**Docker on a Mac or Windows?** Linux containers need a Linux kernel. So Docker Desktop quietly runs a small Linux virtual machine and starts your containers in there.
+</Note>
+
+### Two things to get right
+
+- **Process 1 has duties.** Your app is process 1 in its container. It has to react to SIGTERM and clean up zombies it adopts. If you start it through a shell script, use `exec java -jar app.jar`, so that Java gets the signal and not the shell.
+- **Don’t run as root.** Put a `USER` in the Dockerfile. If someone breaks out, they’ll have fewer rights.
+
+## See it yourself
+
+```
+# the same process, seen from inside and outside (Linux)
+docker run -d --name demo -m 256m nginx
+docker top demo
+ps -ef | grep nginx
+
+# which namespaces is a process in?
+ls -l /proc/<pid>/ns
+
+# live use against the limits
+docker stats demo
+```
+
+The nginx you see in the second and third command is the same process. It has one number inside and another outside.
+
+## Say it in an interview
+
+<Say>
+“Processes communicate through pipes, sockets, shared memory or signals. Shared memory is the fastest, because nothing gets copied, but it needs synchronisation. Sockets are the most flexible, as they also work across machines.
+
+A container isn’t a small VM. It’s a normal process that the kernel isolates with namespaces, which limit what it sees, and cgroups, which limit what it uses, plus an image as its file system. It shares the host’s kernel, so it starts quickly and is light. A VM has its own kernel, which is heavier but isolates better.”
+</Say>
+
+## Check yourself
+
+<Q q="Which form of IPC is the fastest, and what’s the catch?">Shared memory, because nothing is copied through the kernel. The catch is that you must synchronise access yourself.</Q>
+<Q q="What do namespaces do, and what do cgroups do?">Namespaces limit what a process can see. Cgroups limit what it can use.</Q>
+<Q q="Two containers on one machine both listen on port 8080. Why no conflict?">Each has its own network namespace, with its own ports. Conflicts only arise if you publish both on the same host port.</Q>
+<Q q="Can you run a Windows container on a Linux host directly?">No. Containers share the host’s kernel, and Windows programs need the Windows kernel. You’d need a virtual machine.</Q>
+<Q q="A container ignores docker stop and is killed after 10 seconds. What’s the likely cause?">SIGTERM isn’t reaching the app, usually because a shell is process 1. Start the app with exec, or use the JSON form of ENTRYPOINT.</Q>
