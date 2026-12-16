@@ -12,6 +12,7 @@ import Say from '../../components/Say.astro'
 import Note from '../../components/Note.astro'
 import Grid from '../../components/Grid.astro'
 import Q from '../../components/Q.astro'
+import Search from '../../components/Search.astro'
 import Table from '../../components/Table.astro'
 export async function getStaticPaths() {
   const all = (await getCollection('networks')).sort((a, b) => a.data.n - b.data.n)
@@ -23,8 +24,8 @@ const d = lesson.data
 const components = { Walk, Seq, Hops, Layers, Bars, Term, Parts, Say, Note, Grid, Q, table: Table }
 ---
 <Base title={`${d.title} | Networks`} description={d.intro}>
-  <header class="top"><a href="/networks">Networks</a><span>Lesson {d.n} of {all.length}</span></header>
-  <nav class="rail" aria-label="Lessons"><a class="home" href="/networks">Networks</a>{all.map((l) => <a href={`/networks/${l.id}`} aria-current={l.id === lesson.id ? 'page' : undefined}><span>{l.data.n}</span>{l.data.title}</a>)}</nav>
+  <header class="top"><a href="/networks">Networks</a><span>Lesson {d.n} of {all.length}</span><button class="find" data-search-open aria-label="Search the lessons"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></button></header>
+  <nav class="rail" aria-label="Lessons"><a class="home" href="/networks">Networks</a><button class="searchbox" data-search-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>Search</span><kbd>/</kbd></button>{all.map((l) => <a href={`/networks/${l.id}`} aria-current={l.id === lesson.id ? 'page' : undefined}><span>{l.data.n}</span>{l.data.title}</a>)}</nav>
   <main>
     <h1>{d.title}</h1>
     <p class="intro">{d.intro}</p>
@@ -35,10 +36,12 @@ const components = { Walk, Seq, Hops, Layers, Bars, Term, Parts, Say, Note, Grid
       {next && <p>Next: {next.data.title}</p>}
     </div>
   </main>
+  <Search />
 </Base>
 <style>
-  .top { display: flex; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .top { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 20px; border-bottom: 1px solid var(--line); font-size: 15px; }
   .top a { color: var(--text); font-weight: 650; text-decoration: none; }
+  .top span { margin-left: auto; }
   .rail { display: none; }
   main { max-width: 700px; margin: 0 auto; padding: 28px 20px 64px; min-width: 0; }
   .intro { font-size: 19px; line-height: 1.5; margin: 14px 0 24px; }
@@ -51,6 +54,7 @@ const components = { Walk, Seq, Hops, Layers, Bars, Term, Parts, Say, Note, Grid
     .rail a { display: grid; grid-template-columns: 24px 1fr; gap: 6px; color: var(--mute); text-decoration: none; padding: 9px 12px; border-radius: 12px; }
     .rail a:hover { color: var(--text); }
     .rail a[aria-current] { background: var(--raise); color: var(--text); font-weight: 600; }
+    .rail .searchbox { margin: 0 0 14px; }
     .rail .home { display: block; color: var(--text); font-weight: 650; font-size: 19px; padding-bottom: 16px; }
     main { padding: 52px 32px 90px; width: 100%; max-width: 784px; }
   }

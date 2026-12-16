@@ -1,0 +1,100 @@
+---
+/** The search box in a sheet. Any element with [data-search-open] opens it, and so does the / key. */
+---
+<dialog class="search" aria-label="Search the lessons">
+  <form method="dialog" role="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+    <input type="search" placeholder="Search the lessons" aria-label="Search the lessons" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
+    <button type="button" data-close>Cancel</button>
+  </form>
+  <div class="out" aria-live="polite"></div>
+</dialog>
+<style is:global>
+  .search { border: 0; padding: 0; width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; background: var(--bg); color: var(--text2); flex-direction: column; overflow: hidden; }
+  .search[open] { display: flex; }
+  .search::backdrop { background: rgb(0 0 0 / 0.6); }
+  .search form { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .search form svg { width: 22px; flex: none; fill: none; stroke: var(--mute); stroke-width: 2; stroke-linecap: round; }
+  .search input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--text); font: inherit; font-size: 18px; outline: none; appearance: none; }
+  .search input::placeholder { color: var(--mute); } .search input::-webkit-search-cancel-button { display: none; }
+  .search form button { border: 0; background: none; color: var(--you); font-weight: 600; font-size: 16px; padding: 10px 0 10px 6px; }
+  .out { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 6px 0 32px; }
+  .out .lab { color: var(--mute); font-size: 15px; font-weight: 600; margin: 18px 20px 4px; }
+  .out .hint { margin: 22px 20px; font-size: 16px; line-height: 1.5; } .out .hint button { border: 0; background: none; padding: 0; color: var(--you); text-decoration: underline; text-underline-offset: 3px; }
+  .out a { display: block; padding: 12px 20px; text-decoration: none; color: inherit; }
+  .out a + a { box-shadow: inset 0 1px var(--line); }
+  .out a.sel { background: var(--raise); }
+  @media (hover: hover) { .out a:hover { background: var(--raise); } }
+  .out .h { display: block; color: var(--text); font-weight: 650; line-height: 1.35; }
+  .out .s { display: block; font-size: 15.5px; line-height: 1.45; margin-top: 2px; }
+  .out .l { display: block; color: var(--mute); font-size: 14.5px; line-height: 1.4; margin-top: 3px; }
+  .out mark { background: none; color: var(--dns); font-weight: 650; }
+  .out .try { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 20px 0; }
+  .out .try button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 99px; padding: 8px 14px; font-size: 15.5px; line-height: 1.3; }
+  @media (min-width: 768px) {
+    .search { width: 640px; height: min(640px, 80vh); margin: 9vh auto auto; border-radius: 20px; background: var(--surface); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); }
+  }
+</style>
+<script>
+  import { highlight, makeSearch, snippet, type Hit } from '../search'
+  const dlg = document.querySelector<HTMLDialogElement>('.search')!, input = dlg.querySelector('input')!, out = dlg.querySelector<HTMLElement>('.out')!
+  let find: ReturnType<typeof makeSearch> | undefined, failed = false, sel = -1, shown = 8
+
+  const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e }
+  const marked = (cls: string, parts: { t: string; on: boolean }[]) => { const e = el('span', cls); parts.forEach((p) => e.append(p.on ? el('mark', '', p.t) : p.t)); return e }
+  const row = (h: Hit) => {
+    const a = el('a') as HTMLAnchorElement
+    a.href = '/networks/' + h.id.replace(/#$/, '')
+    a.append(marked('h', highlight(h.heading || h.lesson, h)), marked('s', snippet(h)))
+    a.append(el('span', 'l', h.question ? `${h.lesson}, check yourself` : h.lesson))
+    return a
+  }
+  const tryThese = () => {
+    const w = el('div', 'try')
+    for (const t of ['CORS', 'NAT', 'three-way handshake', 'PrivateLink', '502']) { const b = el('button', '', t) as HTMLButtonElement; b.type = 'button'; b.onclick = () => { input.value = t; draw(); input.focus() }; w.append(b) }
+    return w
+  }
+  const draw = () => {
+    sel = -1
+    out.scrollTop = 0
+    out.replaceChildren()
+    const q = input.value.trim()
+    if (failed) return out.append(el('p', 'hint', 'Search couldn’t load. Check your connection, then close this and try again.'))
+    if (q.length < 2) { out.append(el('p', 'lab', 'Try')); out.append(tryThese()); out.append(el('p', 'hint', 'Put words in "quotes" to find that exact phrase.')); return }
+    if (!find) return out.append(el('p', 'hint', 'Loading…'))
+    const hits = find(q), exact = hits.filter((h) => h.exact), similar = hits.filter((h) => !h.exact)
+    if (!hits.length) return out.append(el('p', 'hint', `Nothing in the lessons matches “${q}”. Try a shorter or more common word.`))
+    const list = (label: string, all: Hit[], max: number) => {
+      if (!all.length) return
+      out.append(el('p', 'lab', label))
+      all.slice(0, max).forEach((h) => out.append(row(h)))
+      if (all.length > max) { const p = el('p', 'hint'), b = el('button', '', `Show ${all.length - max} more`) as HTMLButtonElement; b.type = 'button'; b.onclick = () => { shown = 99; draw() }; p.append(b); out.append(p) }
+    }
+    list(exact.length === 1 ? '1 exact match' : `${exact.length} exact matches`, exact, shown)
+    list(exact.length ? 'Similar' : 'No exact match. Similar:', similar, shown === 99 ? 99 : exact.length ? 5 : 8)
+  }
+  const open = async () => {
+    dlg.showModal(); document.documentElement.style.overflow = 'hidden'
+    input.select(); draw()
+    if (find) return
+    try { failed = false; const r = await fetch('/networks/search.json'); if (!r.ok) throw r; find = makeSearch(await r.json()) } catch { failed = true }
+    draw()
+  }
+  dlg.addEventListener('close', () => { document.documentElement.style.overflow = '' })
+  dlg.addEventListener('click', (e) => { if (e.target === dlg || (e.target as Element).closest('[data-close], .out a')) dlg.close() })
+  dlg.querySelector('form')!.addEventListener('submit', (e) => { e.preventDefault(); const l = out.querySelectorAll('a'); (l[Math.max(sel, 0)] as HTMLAnchorElement | undefined)?.click() })
+  input.addEventListener('input', () => { shown = 8; draw() })
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const l = [...out.querySelectorAll('a')]
+    sel = Math.max(0, Math.min(l.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)))
+    l.forEach((a, i) => a.classList.toggle('sel', i === sel)); l[sel]?.scrollIntoView({ block: 'nearest' })
+  })
+  document.querySelectorAll('[data-search-open]').forEach((b) => b.addEventListener('click', open))
+  document.addEventListener('keydown', (e) => { if (e.key === '/' && !dlg.open && !(e.target as Element).closest('input, textarea')) { e.preventDefault(); open() } })
+
+  // A result can point at a closed question: open it.
+  const reveal = () => { const t = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))); if (t instanceof HTMLDetailsElement) { t.open = true; t.scrollIntoView() } }
+  addEventListener('hashchange', reveal); reveal()
+</script>

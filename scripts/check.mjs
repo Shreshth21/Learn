@@ -38,4 +38,11 @@ assert.deepEqual([1, 2, 4, 8].map((k) => Math.round((k * 10 * 1460) / 1000)), [1
 assert.equal('{"item":"book","n":2}'.length, 21); has('http', 'Content-Length: 21')
 const t = [12, 52, 95, 875, 910]; assert.deepEqual(t.map((v, i) => v - (t[i - 1] ?? 0)), [12, 40, 43, 780, 35]); has('debugging', 'DNS 12, TCP 40, TLS 43, waiting 780, download 35')
 assert.equal((98 * 50 + 2 * 5000) / 100, 149); assert(1 - 0.99 ** 100 > 0.5)
-console.log(`${files.length} lessons ok: structure, links and numbers.`)
+// Search: the index covers every lesson and its links land on something.
+const entries = JSON.parse(readFileSync('dist/networks/search.json', 'utf8'))
+assert.equal(new Set(entries.map((e) => e.id.split('#')[0])).size, files.length, 'search index misses a lesson')
+for (const e of entries) {
+  const [page, anchor] = e.id.split('#')
+  if (anchor) assert(readFileSync(`dist/networks/${page}.html`, 'utf8').includes(`id="${anchor}"`), `search: no ${e.id}`)
+}
+console.log(`${files.length} lessons ok: structure, links, numbers and search index.`)
