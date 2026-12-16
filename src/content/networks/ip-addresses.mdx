@@ -13,6 +13,10 @@ sources:
   - ['RFC 6335: port ranges', 'https://www.rfc-editor.org/rfc/rfc6335']
   - ['RFC 3022: NAT', 'https://www.rfc-editor.org/rfc/rfc3022']
   - ['RFC 826: ARP', 'https://www.rfc-editor.org/rfc/rfc826']
+  - ['RFC 2131: DHCP', 'https://www.rfc-editor.org/rfc/rfc2131']
+  - ['RFC 4271: BGP', 'https://www.rfc-editor.org/rfc/rfc4271']
+  - ['RFC 2328: OSPF', 'https://www.rfc-editor.org/rfc/rfc2328']
+  - ['RFC 4786: anycast', 'https://www.rfc-editor.org/rfc/rfc4786']
   - ['AWS: subnet sizes and reserved addresses', 'https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html']
 ---
 
@@ -61,6 +65,21 @@ Routers on the public internet don’t carry packets to private addresses. That�
 | `169.254.x.x` | Self-assigned, usually because no address was handed out. Clouds also use 169.254.169.254 for instance metadata |
 
 A classic bug: your app listens on `127.0.0.1` inside a container, so nothing outside the container can reach it. Listening on `0.0.0.0` fixes it.
+
+## How did your laptop get its address?
+
+You never typed one in. When you join a network, **DHCP** hands you everything you need:
+
+<Seq actors={[['Laptop', 'you'], ['Router', 'dns']]} msgs={[
+  [0, 1, 'Discover', 'Is anyone handing out addresses?', 'you'],
+  [1, 0, 'Offer', 'You could have 192.168.1.5', 'dns'],
+  [0, 1, 'Request', 'Yes please, I’ll take it', 'you'],
+  [1, 0, 'Ack', 'It’s yours for 24 hours', 'dns'],
+]} cap="People remember this as DORA: discover, offer, request, acknowledge. At home, your router is the DHCP server." />
+
+The first message is shouted to everyone on the local network, because the laptop doesn’t know who to ask yet. Along with the address come the subnet mask, the default gateway and the DNS servers. The address is only **leased**, so the laptop renews it before the time runs out.
+
+If no DHCP server answers, many devices give themselves a 169.254 address. Seeing one is a good hint that DHCP is the problem.
 
 ## Subnets: splitting a network
 
@@ -126,6 +145,34 @@ Each router has a **route table**: a list of ranges and where to send them. If s
 `0.0.0.0/0` covers every IPv4 address, so it’s the **default route**: use it when nothing better matches.
 
 Every packet also has a **TTL** (hop limit in IPv6) that goes down by one at each router. At zero the packet is dropped, so a routing mistake can’t make it circle forever. This isn’t the DNS TTL; they only share a name.
+
+### Who fills in the route table?
+
+<Grid items={[
+  ['Static routes', 'mid', ['A person types them in', 'Simple and predictable', 'If a link breaks, nothing changes by itself']],
+  ['Dynamic routing', 'srv', ['Routers tell each other what they can reach', 'They find a new path when a link breaks', 'More to set up and understand']],
+]} />
+
+Two names come up. **OSPF** is used **inside** one organisation: every router learns the map and works out the shortest paths. **BGP** is used **between** organisations, such as internet providers, big companies and clouds. Each one announces “these addresses can be reached through me”. BGP is what joins tens of thousands of separate networks into one internet, and a wrong BGP announcement can take big sites offline.
+
+In the cloud, you mostly write static routes and the provider does the rest.
+
+## One, all, some or nearest
+
+Most traffic goes from one machine to one other. There are three more options:
+
+| Name | Goes to | Example |
+|---|---|---|
+| Unicast | One device | Nearly everything, such as loading a page |
+| Broadcast | Everyone on the local network | DHCP discover, ARP |
+| Multicast | Everyone who joined a group | Live TV inside one provider’s network |
+| Anycast | The nearest of several machines sharing one address | 8.8.8.8, 1.1.1.1 and many CDNs |
+
+Broadcasts never leave the local network. IPv6 has no broadcast at all and uses multicast instead. Cloud networks usually don’t carry broadcast or multicast. **Anycast** is the one worth remembering: it’s how one address can answer quickly from many cities.
+
+### VLANs: separate networks on the same cables
+
+An office may have one set of switches but want staff, guests and phones kept apart. A **VLAN** does that. Each packet on a shared cable gets a small tag saying which virtual network it belongs to, and devices in one VLAN can’t directly reach another. To cross over, traffic has to pass through a router, where rules can be applied. In the cloud you use subnets and security groups instead.
 
 ## Ports: which program?
 
@@ -195,5 +242,6 @@ To send a packet, a host checks if the destination is in its own subnet. If it i
 
 <Q q="How many addresses are in a /26? How many can devices use?">2⁶ = 64 addresses. In an ordinary subnet 62 are usable. In AWS it’s 59, because five are reserved.</Q>
 <Q q="Are 10.0.5.20 and 10.0.6.20 in the same subnet?">With /24, no: 10.0.5 and 10.0.6 are different networks. With /16, yes: only 10.0 has to match.</Q>
+<Q q="Your laptop has the address 169.254.10.3 and no internet. What happened?">It gave itself that address, which usually means no DHCP server answered. Check the Wi-Fi or the router.</Q>
 <Q q="Why can’t a server on the internet send a packet straight to 192.168.1.5?">That’s a private address. Millions of networks use it, and routers on the public internet don’t carry traffic for it.</Q>
 <Q q="Your app works on the machine itself but not from another one. What do you check first?">Whether it’s listening on 127.0.0.1, which only accepts connections from the same machine. After that, check the firewall.</Q>

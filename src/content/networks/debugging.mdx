@@ -10,6 +10,8 @@ sources:
   - ['curl: exit codes', 'https://curl.se/docs/manpage.html#EXIT']
   - ['RFC 9110: 502, 503 and 504', 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6']
   - ['RFC 792: ICMP, used by ping', 'https://www.rfc-editor.org/rfc/rfc792']
+  - ['Prometheus: overview', 'https://prometheus.io/docs/introduction/overview/']
+  - ['OpenTelemetry: what it is', 'https://opentelemetry.io/docs/what-is-opentelemetry/']
   - ['Linux manual: traceroute', 'https://man7.org/linux/man-pages/man8/traceroute.8.html']
   - ['Linux manual: ss', 'https://man7.org/linux/man-pages/man8/ss.8.html']
 ---
@@ -171,6 +173,19 @@ Shows the real packets. It’s the last resort, when tools disagree. If you see 
 - **Metrics:** request rate, error rate, duration (p50 and p99), and how full things are.
 - **Logs:** what happened in one request. Give each request an id and log it everywhere.
 - **Traces:** one request’s path across services, with the time spent in each.
+
+These are the tools you’ll hear about:
+
+| Tool | Job |
+|---|---|
+| Prometheus | Collects metrics by fetching them from each service every few seconds, and raises alerts |
+| Grafana | Draws the dashboards |
+| OpenTelemetry | A standard way for your code to produce metrics, logs and traces, for any tool |
+| Datadog | A paid service that does all of it in one place |
+
+Spring Boot’s Actuator, with Micrometer, can publish metrics in the format Prometheus reads.
+
+**AI features need extra numbers.** A model can answer quickly with status 200 and still be wrong, so normal monitoring looks green. Also track the time to the first word, tokens used, cost, and some check of answer quality.
 
 Put alerts on what users feel, such as errors and slowness, and not on every busy CPU.
 

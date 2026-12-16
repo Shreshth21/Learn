@@ -1,7 +1,7 @@
 ---
 n: 8
 title: WebSockets, SSE and gRPC
-short: Live updates, and fast calls between services
+short: Live updates, video, and fast calls between services
 part: The web
 minutes: 30
 intro: Normal HTTP only answers when asked. That’s no good for a chat, a live price or an AI reply that appears word by word. Here are the ways around it, and how to choose.
@@ -9,6 +9,8 @@ sources:
   - ['RFC 6455: WebSocket', 'https://www.rfc-editor.org/rfc/rfc6455']
   - ['HTML standard: server-sent events', 'https://html.spec.whatwg.org/multipage/server-sent-events.html']
   - ['MDN: using server-sent events', 'https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events']
+  - ['RFC 8216: HTTP Live Streaming', 'https://www.rfc-editor.org/rfc/rfc8216']
+  - ['MDN: WebRTC protocols', 'https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Protocols']
   - ['gRPC: core concepts', 'https://grpc.io/docs/what-is-grpc/core-concepts/']
   - ['gRPC: status codes', 'https://grpc.io/docs/guides/status-codes/']
   - ['Protocol Buffers: encoding', 'https://protobuf.dev/programming-guides/encoding/']
@@ -74,6 +76,21 @@ You now own things that HTTP gave you for free:
 | Service to service calls | gRPC or plain HTTP |
 
 Start from the top and only move down if you have to. Many apps that use WebSockets would be simpler with SSE.
+
+## And video?
+
+Video comes in two kinds, and they work very differently.
+
+<Grid items={[
+  ['Watching: HLS or DASH', 'srv', ['The video is cut into short files of a few seconds', 'The player downloads them one by one over HTTP', 'CDNs can cache them, so millions can watch', 'Several seconds behind real life']],
+  ['Talking: WebRTC', 'you', ['Sound and picture go straight out, usually over UDP', 'Directly between browsers when possible', 'Delay well under a second', 'Harder to run for large audiences']],
+]} />
+
+With **HLS** and **DASH**, each short file exists in several qualities. The player picks one each time based on how fast the last downloads were. That’s why a video turns blurry on a bad connection and doesn’t stop.
+
+**RTMP** is an older protocol, still used for one step: sending a live stream from a camera or studio software **to** a platform. The platform then turns it into HLS or DASH for viewers.
+
+**WebRTC** has to get through NAT on both sides. A **STUN** server tells each browser its public address, so the two can try to connect directly. If that fails, a **TURN** server passes everything between them.
 
 ## gRPC: calling another service
 
