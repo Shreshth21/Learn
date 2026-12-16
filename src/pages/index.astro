@@ -1,3 +1,35 @@
 ---
-return Astro.redirect("/networks")
+import { getCollection } from 'astro:content'
+import { COURSE_IDS, COURSES } from '../courses'
+import Base from '../layouts/Base.astro'
+const all = await Promise.all(COURSE_IDS.map(async (id) => ({ id, ...COURSES[id], lessons: (await getCollection(id)).sort((a, b) => a.data.n - b.data.n) })))
 ---
+<Base title="Learn" description="Illustrated courses for developers, from zero.">
+  <main>
+    <h1>What do you want to understand?</h1>
+    <ul>{all.map((c) => (
+      <li><a href={`/${c.id}`}><b>{c.name}</b><span>{c.about}</span>
+        <div class="dots" data-course={c.id} aria-hidden="true">{c.lessons.map((l) => <i data-lesson={l.id} />)}</div>
+        <em data-count={c.id}>{c.lessons.length} lessons</em></a></li>))}</ul>
+  </main>
+</Base>
+<style>
+  main { max-width: 700px; margin: 0 auto; padding: 32px 20px 60px; }
+  ul { list-style: none; margin: 26px 0 0; padding: 0; border-top: 1px solid var(--line); }
+  li { margin: 0; border-bottom: 1px solid var(--line); }
+  a { display: block; padding: 22px 0; color: inherit; text-decoration: none; }
+  b { display: block; color: var(--text); font-size: 22px; font-weight: 650; line-height: 1.3; } a:hover b { color: var(--you); }
+  span { display: block; line-height: 1.45; margin-top: 3px; }
+  .dots { display: flex; gap: 6px; margin: 16px 0 8px; max-width: 420px; }
+  .dots i { flex: 1; height: 8px; border-radius: 8px; background: var(--line); } .dots i.done { background: var(--srv); }
+  em { font-style: normal; border: 0; text-decoration: none; font-size: 15px; color: var(--mute); }
+</style>
+<script>
+  import { readDone } from '../progress'
+  document.querySelectorAll<HTMLElement>('[data-course]').forEach((d) => {
+    const done = readDone(d.dataset.course!), all = [...d.querySelectorAll<HTMLElement>('[data-lesson]')]
+    all.forEach((i) => i.classList.toggle('done', done.has(i.dataset.lesson!)))
+    const n = all.filter((i) => i.classList.contains('done')).length
+    if (n) document.querySelector(`[data-count="${d.dataset.course}"]`)!.textContent = n === all.length ? `All ${n} lessons done` : `${n} of ${all.length} lessons done`
+  })
+</script>
