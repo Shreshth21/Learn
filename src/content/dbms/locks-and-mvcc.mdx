@@ -79,8 +79,8 @@ Two transactions each hold what the other one needs. (The four conditions are in
 <Term lines={[
   ['you', 'A: UPDATE acc … WHERE id = 1   ok'],
   ['dns', 'B: UPDATE acc … WHERE id = 2   ok'],
-  ['you', 'A: UPDATE acc … WHERE id = 2   waits for B'],
-  ['dns', 'B: UPDATE acc … WHERE id = 1   waits for A'],
+  ['you', 'A: UPDATE acc … WHERE id = 2   waits'],
+  ['dns', 'B: UPDATE acc … WHERE id = 1   waits'],
   '---',
   ['bad', 'ERROR 40P01: deadlock detected'],
   ['srv', 'B: UPDATE 1'],
@@ -103,13 +103,13 @@ Databases handle it in different ways:
 Every row version carries two hidden numbers: `xmin`, the transaction that created it, and `xmax`, the one that replaced or deleted it.
 
 <Term lines={[
-  ['you', "INSERT … (1, 'old')     by transaction 833"],
-  ['you', "UPDATE … SET v = 'new'  by transaction 834"],
+  ['you', "INSERT … (1, 'old')     tx 833"],
+  ['you', "UPDATE … SET v = 'new'  tx 834"],
   '',
   'slot  xmin  xmax  next',
-  ['mid', '1     833   834   → slot 2    the old version'],
-  ['srv', '2     834   0                 the current one'],
-]} cap="What’s really on the page. A DELETE also removes nothing at first. It only sets xmax." />
+  ['mid', '1     833   834   → slot 2   old'],
+  ['srv', '2     834   0                current'],
+]} cap="What’s really on the page (tx = transaction). A DELETE also removes nothing at first. It only sets xmax." />
 
 When you read, your **snapshot** decides for each version: was its creator committed when I started? And was it not yet replaced? Then you see it.
 
