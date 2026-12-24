@@ -22,5 +22,5 @@ Astro + MDX site of illustrated courses. Courses are listed in `src/courses.ts`;
 - Challenges are written in `src/labs/index.ts`. Rules go in `src/labs/<name>.ts` without imports, and get tests in `scripts/check.mjs`.
 
 ## Fixed
-- Lesson ids and heading ids never change: another app links to them. Progress lives in localStorage as `<course>:done` (`src/progress.ts`).
+- Lesson ids and heading ids never change: another app links to them. Progress lives in localStorage as `<course>:done`, and everything about it is in `src/progress.ts`, also what a reset clears.
 - `src/data/path.json` is the learning order, and `src/data/sections.json` tags every section. When a heading is added or renamed, tag it there too.

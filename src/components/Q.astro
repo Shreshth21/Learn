@@ -24,7 +24,8 @@ const id = 'q-' + Astro.props.q.toLowerCase().replace(/[’']/g, '').replace(/[^
   @media (hover: hover) and (pointer: fine) { summary:hover { background: var(--surface); } }
 </style>
 <script>
-  const page = location.pathname.replace(/^\/|\.html$|\/$/g, ''), KEY = 'learn:checks'
+  import { CHECKS_KEY as KEY } from '../progress'
+  const page = location.pathname.replace(/^\/|\.html$|\/$/g, '')
   const read = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { return {} } }
   const qs = [...document.querySelectorAll<HTMLDetailsElement>('details.q')], score = document.querySelector<HTMLElement>('[data-score]')
   const tally = () => { const n = qs.filter((q) => q.dataset.had === '1').length, seen = qs.filter((q) => q.dataset.had).length; if (score && seen) score.textContent = n === qs.length ? `All ${n}. You know this one.` : `${n} of ${qs.length} so far.` }

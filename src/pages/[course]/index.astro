@@ -31,8 +31,7 @@ const mostly = Object.fromEntries(await Promise.all(lessons.map(async (l) => {
     </div>
     {parts.map((p) => (
       <section><h2>{p}</h2><ol>{lessons.filter((l) => l.data.part === p).map((l) => (
-        <li data-lesson={l.id}><a href={`/${course}/${l.id}`}>
-          <i>{l.data.n}</i>
+        <li data-lesson={l.id}><button type="button" class="tick" data-tick={`${course}/${l.id}`} aria-pressed="false" aria-label={`${l.data.title}: done`}><i aria-hidden="true"><span>{l.data.n}</span><svg class="i" viewBox="0 0 24 24"><path d="M6 12.500l4 4 8-9" /></svg></i></button><a href={`/${course}/${l.id}`}>
           <span class="l"><b class="disp">{l.data.title}</b><span>{l.data.short}</span></span>
           <span class="m">{LABS[`${course}/${l.id}`] && <em>Lab</em>}{mostly[l.id] && <span class="k"><TagMark tag={mostly[l.id]!} />{LABEL[mostly[l.id]!]}</span>}<span class="w">{l.data.minutes} min</span></span>
         </a></li>))}</ol></section>))}
@@ -47,28 +46,35 @@ const mostly = Object.fromEntries(await Promise.all(lessons.map(async (l) => {
   .in { font-size: 18.5px; line-height: 1.5; margin: 14px 0 22px; max-width: 54ch; }
   section { margin-top: 48px; } h2 { font-size: 24px; margin: 0 0 8px; }
   ol { list-style: none; margin: 0; padding: 0; } li { margin: 0; }
-  li a { display: grid; grid-template-columns: 38px 1fr; gap: 6px 16px; padding: 15px 14px 16px; margin: 0 -14px; border-radius: 14px; color: inherit; text-decoration: none; }
+  li { position: relative; display: grid; grid-template-columns: 38px 1fr; gap: 0 16px; padding: 15px 14px 16px; margin: 0 -14px; border-radius: 14px; }
+  li a { display: grid; gap: 6px 16px; color: inherit; text-decoration: none; }
+  /* The link covers the whole row. The number lies on top of it, with room for a finger around it. */
+  li a::after { content: ''; position: absolute; inset: 0; border-radius: 14px; } li a:focus-visible { outline: none; } li a:focus-visible::after { outline: 2px solid var(--you); outline-offset: 3px; }
+  .tick { position: relative; z-index: 1; width: 44px; height: 44px; margin: -5px -4px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; } .tick:active i { transform: translateY(2px); }
   i { font-style: normal; width: 36px; height: 34px; border-radius: 9px; background: #43464c; box-shadow: 0 4px 0 #26282c; display: grid; place-items: center; font: 700 16px/1 var(--display); color: var(--text); }
-  li.done i { background: var(--you); box-shadow: 0 4px 0 var(--you-d); color: var(--ink); } li.now a { background: var(--raise); }
+  li.done i { background: var(--you); box-shadow: 0 4px 0 var(--you-d); color: var(--ink); } li.now { background: var(--raise); }
+  i .i { display: none; width: 21px; height: 21px; stroke-width: 2.6; } li.done i .i { display: block; } li.done i span { display: none; }
   .l b { display: block; font-size: 20px; line-height: 1.2; } .l > span { display: block; font-size: 16.5px; line-height: 1.45; margin-top: 3px; }
-  .m { grid-column: 2; display: flex; align-items: center; gap: 14px; color: var(--mute); font-size: 15px; line-height: 1.4; white-space: nowrap; } .m em { order: 3; text-decoration: none; font-weight: 600; } .k { display: inline-flex; align-items: center; gap: 7px; }
+  .m { display: flex; align-items: center; gap: 14px; color: var(--mute); font-size: 15px; line-height: 1.4; white-space: nowrap; } .m em { order: 3; text-decoration: none; font-weight: 600; } .k { display: inline-flex; align-items: center; gap: 7px; }
   .foot { font-size: 15.5px; line-height: 1.5; color: var(--mute); margin: 44px 0 0; max-width: 64ch; }
-  @media (hover: hover) and (pointer: fine) { li a:hover { background: var(--surface); } li.now a:hover { background: #35383d; } }
+  @media (hover: hover) and (pointer: fine) { li:hover { background: var(--surface); } li.now:hover { background: #35383d; } .tick:hover i { background: #5b5f67; } li.done .tick:hover i { background: var(--you-t); } }
   @media (min-width: 860px) {
     .bar { padding: 16px 32px 0 40px; } main { padding: 0 40px 96px; }
     .head { display: grid; grid-template-columns: 1fr 1.05fr; gap: 40px; align-items: center; min-height: 400px; } .pic { order: 2; max-width: 520px; width: 100%; margin: 0; } h1 { font-size: 58px; } .in { font-size: 20px; }
     section { display: grid; grid-template-columns: 230px 1fr; gap: 0 32px; margin-top: 56px; } h2 { font-size: 27px; padding-top: 16px; position: sticky; top: 10px; align-self: start; }
-    li a { grid-template-columns: 38px 1fr auto; } .m { grid-column: 3; display: grid; grid-template-columns: 42px 116px 60px; gap: 0; align-self: start; padding-top: 3px; } .m em { order: 0; grid-column: 1; } .k { grid-column: 2; } .w { grid-column: 3; text-align: right; }
+    li a { grid-template-columns: 1fr auto; } .m { grid-column: 2; display: grid; grid-template-columns: 42px 116px 60px; gap: 0; align-self: start; padding-top: 3px; } .m em { order: 0; grid-column: 1; } .k { grid-column: 2; } .w { grid-column: 3; text-align: right; }
   }
 </style>
 <style is:global>@import '../../styles/alive.css';</style>
 <script>
   import { readDone } from '../../progress'
-  const course = document.querySelector<HTMLElement>('main')!.dataset.course!, done = readDone(course), rows = [...document.querySelectorAll<HTMLElement>('[data-lesson]')]
-  rows.forEach((r) => { if (done.has(r.dataset.lesson!)) { r.classList.add('done'); r.querySelector('a')!.setAttribute('aria-label', `Done. ${r.querySelector('b')!.textContent}`) } })
-  document.querySelectorAll<SVGElement>('[data-stud]').forEach((s) => s.classList.toggle('done', done.has(s.dataset.stud!.split('/')[1]!)))
-  const now = rows.find((r) => !done.has(r.dataset.lesson!)), btn = document.querySelector<HTMLAnchorElement>('[data-continue]')!
-  if (now) now.classList.add('now')
-  if (done.size && now) { btn.textContent = `Continue with lesson ${now.querySelector('i')!.textContent}`; btn.href = now.querySelector('a')!.href }
-  if (done.size && !now) btn.textContent = 'Read it again'
+  import { ticks } from '../../scripts/ticks'
+  const course = document.querySelector<HTMLElement>('main')!.dataset.course!, rows = [...document.querySelectorAll<HTMLElement>('[data-lesson]')], btn = document.querySelector<HTMLAnchorElement>('[data-continue]')!
+  ticks(() => {
+    const done = readDone(course), now = rows.find((r) => !done.has(r.dataset.lesson!)), to = now ?? rows[0]!
+    document.querySelectorAll<SVGElement>('[data-stud]').forEach((s) => s.classList.toggle('done', done.has(s.dataset.stud!.split('/')[1]!)))
+    rows.forEach((r) => r.classList.toggle('now', r === now))
+    btn.textContent = !now ? 'Read it again' : done.size ? `Continue with lesson ${now.querySelector('i')!.textContent!.trim()}` : 'Start lesson 1'
+    btn.href = to.querySelector('a')!.href
+  })
 </script>

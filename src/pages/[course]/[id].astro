@@ -73,6 +73,7 @@ const same = next && go && go.href !== `/${course}/${next.id}` ? next : null
         : <><p class="lead">That was the last lesson on the path</p><p class="disp">You’ve been all the way through</p><a class="btn" data-finish href="/">Done, back to the big picture</a></>}
       {same && <p class="same">Or stay in {name}: <a data-finish href={`/${course}/${same.id}`}>{same.data.title}</a></p>}
       {stage && <p class="same">You’re in <a href="/#path">stage {stage.n}, {stage.title}</a></p>}
+      <p class="same" data-undo hidden><span data-undo-text></span> <button type="button"></button></p>
     </div>
   </main>
   <aside class="toc" aria-label="In this lesson"><p>In this lesson</p><ol>{map.map((m) => <li class:list={{ sub: m.depth === 3 }}><a href={`#${m.slug}`} data-seg-of={m.slug}><TagMark tag={m.tag} />{m.text}</a></li>)}</ol></aside>
@@ -98,7 +99,7 @@ const same = next && go && go.href !== `/${course}/${next.id}` ? next : null
   .map [data-tag='work'] { background: #b4b6bb; } .map [data-tag='both'] { background: linear-gradient(#5b5e65 50%, #b4b6bb 50%); } .map [data-tag='book'] { background: none; box-shadow: inset 0 0 0 1.5px #7b7e85; }
 
   .src { margin-top: 56px; font-size: 16px; line-height: 1.5; color: var(--mute); } .src summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-decoration-color: var(--wire); text-underline-offset: 4px; } .src ul { margin: 6px 0 0; }
-  .next { margin-top: 28px; padding: 24px 20px 22px; border-radius: 18px; background: var(--surface); } .next p { margin: 0; } .lead { color: var(--mute); font-size: 16px; } .next .disp { font-size: 27px; margin: 2px 0 18px; } .same { padding-top: 14px; font-size: 16px; } .next .same a { display: inline-flex; min-height: 44px; min-width: 44px; align-items: center; } .same + .same { padding-top: 0; }
+  .next { margin-top: 28px; padding: 24px 20px 22px; border-radius: 18px; background: var(--surface); } .next p { margin: 0; } .lead { color: var(--mute); font-size: 16px; } .next .disp { font-size: 27px; margin: 2px 0 18px; } .same { padding-top: 14px; font-size: 16px; } .next .same a { display: inline-flex; min-height: 44px; min-width: 44px; align-items: center; } .same button { display: inline-flex; min-height: 44px; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--wire); text-decoration-thickness: 2px; text-underline-offset: 4px; } .same + .same { padding-top: 0; }
 
   .sheet { width: 100%; max-width: 560px; max-height: 78dvh; margin: auto auto 0; border: 0; border-radius: 20px 20px 0 0; padding: 0 0 calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--surface); color: var(--text2); overscroll-behavior: contain; box-shadow: 0 -12px 40px rgb(0 0 0 / 0.5); } .sheet::backdrop { background: rgb(0 0 0 / 0.55); }
   .grab { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 20px; background: var(--surface); } .grab p { font-size: 21px; margin: 0; }
