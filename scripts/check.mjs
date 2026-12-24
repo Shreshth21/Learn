@@ -327,6 +327,11 @@ const reach = (from, moves) => {
   // The script of a lesson looks for this one box. Nine lessons were never saved, because it found something in the lab instead.
   assert(readFileSync('src/scripts/lesson.ts', 'utf8').includes("'.next[data-course]'"))
   for (const c of Object.keys(count)) for (const f of readdirSync(`dist/${c}`).filter((x) => x.endsWith('.html'))) assert.equal([...readFileSync(`dist/${c}/${f}`, 'utf8').matchAll(new RegExp(`class="next" data-id="${f.replace('.html', '')}" data-course="${c}"`, 'g'))].length, 1, `${c}/${f}: one box that marks it as done`)
+  for (const [c, n] of Object.entries(count)) { // Number tiles: only the course's own numbers lead somewhere.
+    const tiles = [...readFileSync(`dist/${c}.html`, 'utf8').matchAll(/<(a|span)\b[^>]*data-tile="([^/"]+)\/[^>]*>/g)]
+    assert.deepEqual([tiles.length, tiles.filter((t) => t[1] === 'a').length], [Object.values(count).reduce((a, b) => a + b), n], `${c}: tiles`)
+    for (const t of tiles) assert.equal(t[1] === 'a' && t[0].includes('href='), t[2] === c, `${c}: ${t[0]}`)
+  }
   const home = readFileSync('dist/index.html', 'utf8'); assert.equal([...home.matchAll(/data-tick="/g)].length, Object.values(count).reduce((a, b) => a + b), 'every lesson on the path has a square')
 }
 

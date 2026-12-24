@@ -29,8 +29,8 @@ const mostly = Object.fromEntries(await Promise.all(lessons.map(async (l) => {
         <h1>{c.name}</h1>
         <p class="in"><b>Learning?</b> Press the button and follow the numbers. <b>Looking something up?</b> Pick a lesson below.</p>
         <a class="btn" data-continue href={`/${path[0]!.id}`}>Start at step {path[0]!.step}</a>
-        <div class="tiles" aria-hidden="true">{path.map((l) => <a href={`/${l.id}`} class:list={{ mine: l.course === course }} data-tile={l.id} data-core={l.core ? '' : undefined} title={l.title} tabindex="-1">{l.step}</a>)}</div>
-        <p class="key">The whole path, with {c.name} lit up. <span data-blue hidden>Blue is done.</span></p>
+        <div class="tiles" aria-hidden="true">{path.map((l) => { const own = l.course === course, tile = { 'data-tile': l.id, 'data-core': l.core ? '' : undefined }; return own ? <a class="mine" href={`/${l.id}`} title={l.title} tabindex="-1" {...tile}>{l.step}</a> : <span {...tile}>{l.step}</span> })}</div>
+        <p class="key">The bright numbers are {c.name}. The grey ones belong to other courses. <span data-blue hidden>Blue is done.</span></p>
       </div>
     </div>
     {here.map((s) => (
@@ -49,9 +49,9 @@ const mostly = Object.fromEntries(await Promise.all(lessons.map(async (l) => {
   .pic { max-width: 330px; margin: 6px auto 14px; } h1 { font-size: 38px; }
   .in { font-size: 18.5px; line-height: 1.5; margin: 14px 0 22px; max-width: 54ch; }
   .in b { color: var(--text); font-weight: 650; }
-  /* Ten in a row on a phone, twenty on a wide screen, so the rows are easy to count. */
-  .tiles { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin: 32px 0 0; } .tiles a { height: 26px; border-radius: 6px; background: #232529; color: #8f9299; font: 650 13.5px/26px var(--display); text-align: center; text-decoration: none; }
-  .tiles .mine { background: #50545b; box-shadow: 0 3px 0 #2c2f33; color: var(--text); } .tiles .done { background: #1b2f42; color: #6fa0cc; } .tiles .mine.done { background: var(--you); box-shadow: 0 3px 0 var(--you-d); color: var(--ink); } .tiles .next { outline: 2px solid var(--you); outline-offset: 2px; }
+  /* Ten in a row on a phone, twenty on a wide screen, so the rows are easy to count. Only this course's numbers can be pressed. */
+  .tiles { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin: 32px 0 0; } .tiles > * { height: 26px; border-radius: 6px; background: #1f2124; color: #62656c; cursor: not-allowed; user-select: none; font: 650 13.5px/26px var(--display); text-align: center; text-decoration: none; }
+  .tiles .mine { cursor: pointer; background: #50545b; box-shadow: 0 3px 0 #2c2f33; color: var(--text); } .tiles .done { background: #1a2632; color: #54789a; } .tiles .mine.done { background: var(--you); box-shadow: 0 3px 0 var(--you-d); color: var(--ink); } .tiles .mine.next { outline: 2px solid var(--you); outline-offset: 2px; } .tiles .mine:not(.next):focus { outline: none; }
   .key { margin: 14px 0 0; font-size: 15.5px; color: var(--mute); } .key span:not([hidden]) { display: inline-block; }
   section { margin-top: 48px; } h2 { font-size: 24px; margin: 0 0 8px; }
   ol { list-style: none; margin: 0; padding: 0; } li { margin: 0; }
@@ -66,10 +66,10 @@ const mostly = Object.fromEntries(await Promise.all(lessons.map(async (l) => {
   .l b { display: block; font-size: 20px; line-height: 1.2; } .l > span:last-child { display: block; font-size: 16.5px; line-height: 1.45; margin-top: 3px; }
   .m { display: flex; align-items: center; gap: 14px; color: var(--mute); font-size: 15px; line-height: 1.4; white-space: nowrap; } .m em { order: 3; text-decoration: none; font-weight: 600; } .k { display: inline-flex; align-items: center; gap: 7px; }
   .foot { font-size: 15.5px; line-height: 1.5; color: var(--mute); margin: 44px 0 0; max-width: 64ch; }
-  @media (hover: hover) and (pointer: fine) { li:hover { background: var(--surface); } li.now:hover { background: #35383d; } .tick:hover i { background: #5b5f67; } li.done .tick:hover i { background: var(--you-t); } .tiles a:hover { background: #6a6e76; color: var(--text); } .tiles .done:hover { background: var(--you-t); color: var(--ink); } }
+  @media (hover: hover) and (pointer: fine) { li:hover { background: var(--surface); } li.now:hover { background: #35383d; } .tick:hover i { background: #5b5f67; } li.done .tick:hover i { background: var(--you-t); } .tiles .mine:hover { background: #6a6e76; color: var(--text); } .tiles .mine.done:hover { background: var(--you-t); color: var(--ink); } }
   @media (min-width: 860px) {
     .bar { padding: 16px 32px 0 40px; } main { padding: 0 40px 96px; }
-    .head { display: grid; grid-template-columns: 1fr 1.05fr; gap: 40px; align-items: center; min-height: 400px; } .pic { order: 2; max-width: 520px; width: 100%; margin: 0; } h1 { font-size: 58px; } .in { font-size: 20px; } .tiles { grid-template-columns: repeat(20, 1fr); gap: 7px 4px; } .tiles a { height: 24px; font: 650 12.5px/24px var(--display); }
+    .head { display: grid; grid-template-columns: 1fr 1.05fr; gap: 40px; align-items: center; min-height: 400px; } .pic { order: 2; max-width: 520px; width: 100%; margin: 0; } h1 { font-size: 58px; } .in { font-size: 20px; } .tiles { grid-template-columns: repeat(20, 1fr); gap: 7px 4px; } .tiles > * { height: 24px; font: 650 12.5px/24px var(--display); }
     section { display: grid; grid-template-columns: 230px 1fr; gap: 0 32px; margin-top: 56px; } h2 { font-size: 27px; padding-top: 16px; position: sticky; top: 10px; align-self: start; }
     li a { grid-template-columns: 1fr auto; } .m { grid-column: 2; display: grid; grid-template-columns: 42px 116px 60px; gap: 0; align-self: start; padding-top: 3px; } .m em { order: 0; grid-column: 1; } .k { grid-column: 2; } .w { grid-column: 3; text-align: right; }
   }
@@ -81,7 +81,7 @@ const mostly = Object.fromEntries(await Promise.all(lessons.map(async (l) => {
   import { ticks } from '../../scripts/ticks'
   const all = <T extends Element = HTMLElement>(q: string) => [...document.querySelectorAll<T>(q)]
   const done = (id: string) => { const [c, l] = id.split('/') as [string, string]; return readDone(c).has(l) }
-  const tiles = all<HTMLAnchorElement>('[data-tile]'), btn = document.querySelector<HTMLAnchorElement>('[data-continue]')!, blue = document.querySelector<HTMLElement>('[data-blue]')!
+  const tiles = all('[data-tile]'), btn = document.querySelector<HTMLAnchorElement>('[data-continue]')!, blue = document.querySelector<HTMLElement>('[data-blue]')!
   ticks(() => {
     tiles.forEach((t) => t.classList.toggle('done', done(t.dataset.tile!)))
     all('[data-stud]').forEach((s) => s.classList.toggle('done', done(s.dataset.stud!)))
@@ -89,7 +89,7 @@ const mostly = Object.fromEntries(await Promise.all(lessons.map(async (l) => {
     const mine = tiles.filter((t) => !onShort() || 'core' in t.dataset), next = mine.find((t) => !t.classList.contains('done')), started = mine.some((t) => t.classList.contains('done')), to = next ?? tiles[0]!
     tiles.forEach((t) => t.classList.toggle('next', t === next))
     all('[data-lesson]').forEach((r) => r.classList.toggle('now', r.dataset.lesson === next?.dataset.tile))
-    btn.textContent = next ? `${started ? 'Continue' : 'Start'} at step ${next.textContent}` : 'Start again'; btn.href = to.href
+    btn.textContent = next ? `${started ? 'Continue' : 'Start'} at step ${next.textContent}` : 'Start again'; btn.href = `/${to.dataset.tile}`
     blue.hidden = !tiles.some((t) => t.classList.contains('done'))
   })
 </script>
