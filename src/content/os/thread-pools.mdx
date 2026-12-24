@@ -1,0 +1,233 @@
+---
+n: 12
+title: Thread pools and async work in Java
+short: Full queues, CompletableFuture, lost errors
+part: Working together
+minutes: 30
+intro: Some work shouldn’t keep a customer waiting, and several slow calls can run side by side. Java makes both easy to write. The surprises come later, when the queue is full, when an error disappears without a word, or when a task thinks it’s someone else.
+sources:
+  - ['Java: ThreadPoolExecutor', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html']
+  - ['Java: Executors', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Executors.html']
+  - ['Java: CompletableFuture', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/CompletableFuture.html']
+  - ['Java: ScheduledExecutorService', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ScheduledExecutorService.html']
+  - ['Java: ThreadLocal', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ThreadLocal.html']
+  - ['JEP 506: scoped values', 'https://openjdk.org/jeps/506']
+  - ['JEP 444: virtual threads', 'https://openjdk.org/jeps/444']
+  - ['JEP 533: structured concurrency, preview', 'https://openjdk.org/jeps/533']
+  - ['Spring Boot: task execution', 'https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html']
+  - ['Spring Framework: @Async and pools', 'https://docs.spring.io/spring-framework/reference/integration/scheduling.html']
+  - ['Spring Framework: @Transactional', 'https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/annotation/Transactional.html']
+---
+import GrowLab from '../../components/labs/GrowLab.astro'
+
+<Walk label="Where a new task goes" h={252}
+  nodes={{ you: [42, 126, 'Your code', 'app', 'you'], core: [180, 56, '2 threads', 'thread', 'srv'], q: [180, 196, 'Queue of 3', 'box', 'dns'], more: [316, 56, '2 extra', 'thread', 'mid'] }}
+  wires={['you-core', 'you-q', 'you-more']}
+  steps={[
+    { title: 'You hand over a task', text: 'Say: “send this email”. Your code goes on at once. The pool here has two threads that always stay, a queue with room for three, and may grow to four threads.', on: ['you', 'core'], wires: ['you-core'], tone: 'you' },
+    { title: 'Tasks 1 and 2', text: 'Each gets a thread and starts right away.', on: ['you', 'core'], wires: ['you-core'], tone: 'srv', say: [[180, 118, '1 and 2 running', 'srv']] },
+    { title: 'Tasks 3, 4 and 5', text: 'Both threads are busy. You might expect a third thread now, as four are allowed. But the pool puts the tasks in the queue instead.', on: ['you', 'q'], wires: ['you-q'], tone: 'dns', say: [[300, 196, '3, 4, 5 waiting', 'dns']] },
+    { title: 'Tasks 6 and 7', text: 'Only now that the queue is full, the pool starts more threads. Task 6 runs at once, although 3 has been waiting for longer.', on: ['you', 'more'], wires: ['you-more'], tone: 'srv', say: [[316, 118, '6 and 7 running', 'srv'], [300, 196, '3, 4, 5 waiting', 'dns']] },
+    { title: 'Task 8', text: 'Four threads are busy and the queue is full. The pool says no, and your code gets an exception.', on: ['you'], tone: 'bad', say: [[62, 62, 'refused', 'bad']] },
+  ]} cap="Threads first, then the queue, then more threads, then no." />
+
+<GrowLab />
+
+## Two things a pool gives you
+
+Starting a normal thread takes time, and each one needs memory. A **thread pool** keeps some and uses them again. That’s the smaller half of its job. The bigger half is a **limit**: whatever happens, no more than this many run at once. How many threads make sense for computing and for waiting is in [the lesson on threads](/os/threads).
+
+In Java the pool is a `ThreadPoolExecutor`, and it has four settings that matter:
+
+```java
+new ThreadPoolExecutor(
+    // threads that stay (core)
+    2,
+    // most threads it may have
+    4,
+    // how long an extra one may be idle
+    60, TimeUnit.SECONDS,
+    // room for tasks that wait
+    new ArrayBlockingQueue<>(3));
+```
+
+The order in the picture follows from it, and most people guess it wrong: **extra threads only start when the queue is full.**
+
+## The queue that never fills
+
+Now look at how pools are usually made:
+
+<Grid items={[
+  ['newFixedThreadPool(10)', 'bad', ['10 threads', 'A queue without a limit', 'Under load, tasks pile up until the memory is gone']],
+  ['newCachedThreadPool()', 'bad', ['As many threads as it takes', 'No queue', 'Under load, thousands of threads']],
+  ['@Async in Spring Boot', 'bad', ['8 threads', 'A queue without a limit', 'Under load, the same as the first one']],
+  ['One virtual thread each', 'dns', ['newVirtualThreadPerTaskExecutor()', 'No queue', 'Under load, nothing slows the callers down']],
+]} />
+
+With a queue that has no limit, the pool never gets beyond its core threads. If you set `spring.task.execution.pool.max-size=50` and nothing else, then **nothing changes**. You have to set `queue-capacity` as well.
+
+And a long queue isn’t kind. Everyone in it waits. How long? Tasks in front, divided by threads, times the time each one takes:
+
+<Bars unit="s" rows={[
+  ['16 in front of you', [['', 0.4, 'srv']]],
+  ['100 in front of you', [['2.5', 2.5, 'dns']]],
+  ['1,000 in front of you', [['25', 25, 'bad']]],
+]} cap="A pool of 8 threads, and each task takes 200 ms. After 25 seconds, nobody is waiting for the answer any more." />
+
+So choose the queue by the longest wait you’d accept, not by “big is safe”.
+
+## When it’s full
+
+Something has to give, and you decide what:
+
+<Hops items={[
+  ['Say no (the default)', 'AbortPolicy throws a RejectedExecutionException. Honest. Your code can answer “try again later”.', 'srv'],
+  ['Do it yourself', 'CallerRunsPolicy: the thread that brought the task has to run it. While it does, it can’t bring new ones. So the flow slows down by itself.', 'dns'],
+  ['Drop it silently', 'DiscardPolicy. Only if really nobody cares.', 'bad'],
+  ['Drop the oldest', 'DiscardOldestPolicy. The one that waited longest loses. Rarely what you want.', 'bad'],
+]} />
+
+“Do it yourself” is often a good choice, but think about who the caller is. If it’s the thread that serves a customer, that customer waits. If it’s the only thread that reads from the network, everything stops.
+
+<Note>
+**A pool lives in memory.** If the app restarts, everything in the queue is gone, and nobody will know. That’s fine for warming up a cache. For an invoice, write it down first, in a table or [a message queue](/dbms/messaging).
+</Note>
+
+## Who hears about an error?
+
+A task fails. In your own thread, the exception would travel up until someone catches it. In a pool, there’s nobody above:
+
+| How you start it | What happens to the exception |
+|---|---|
+| `execute(task)` | It’s printed, and the thread is replaced |
+| `submit(task)` | **Nothing.** It sits in the `Future`, and you only see it if you call `get()` |
+| `@Async` with `void` | Spring writes it to the log |
+| `scheduleAtFixedRate` | **It never runs again.** One exception ends the schedule, without a word |
+
+The last one is the classic: “the nightly job stopped three weeks ago, and nobody noticed.” So put a `try … catch` around everything inside a scheduled task, log the error, and set an alarm for the case that it hasn’t finished in time.
+
+<Note>
+`@Async` only works if the call comes from **another** class, because Spring puts a wrapper around yours. Call it within the same class, and it runs in your own thread, in line, as if nothing were written there. It’s the same with `@Transactional`.
+</Note>
+
+## Several slow calls at once
+
+A product page needs the price (300 ms), the stock (200 ms) and suggestions (400 ms). They don’t depend on each other. So why wait for one after the other?
+
+<Bars unit="ms" rows={[
+  ['One after another', [['price', 300, 'you'], ['stock', 200, 'srv'], ['tips', 400, 'dns']]],
+  ['All at once', [['the slowest one', 400, 'dns']]],
+]} cap="Together, you wait only for the slowest." />
+
+A `CompletableFuture` is a result that will arrive later:
+
+```java
+var price = supplyAsync(() -> prices.get(id), pool);
+var stock = supplyAsync(() -> stocks.get(id), pool);
+var tips  = supplyAsync(() -> suggestions.get(id), pool)
+        // no later than this
+        .completeOnTimeout(List.of(), 400, MILLISECONDS)
+        // or without them
+        .exceptionally(error -> List.of());
+
+return new Page(price.join(), stock.join(), tips.join());
+```
+
+Each line has a reason:
+
+- **Start all of them before you wait for any.** `supplyAsync(…).join()` in one line is just a slow way of doing things in a row. The hidden form is one long stream: `ids.stream().map(this::startAsync).map(Future::join)`. Streams take one element at a time through all steps, so it starts one, waits, and starts the next. Five calls of 200 ms took 1,024 ms that way, and 205 ms when all were started first.
+- **Name the pool.** Without it, the work goes to a **shared** pool with about one thread for each core. It’s meant for computing. A few calls that wait for the network fill it, and everything else in the program that uses it stops as well.
+- **Set a time limit.** Otherwise `join()` waits for ever. `completeOnTimeout` gives a spare value, `orTimeout` gives an error.
+- **Say what happens if it fails.** The page works without suggestions, but not without a price. So only the suggestions get an `exceptionally`.
+
+One thing neither does: **stop the work**. After the time limit, you go on, but the call is still running and still keeps its thread. The same goes for `cancel()`. So the HTTP client inside needs a [time limit of its own](/networks/resilience) too.
+
+## What doesn’t come along
+
+Much of what your code knows isn’t passed as an argument. It hangs on the **thread**: who’s logged in, the trace id in your logs, the open transaction. Java’s tool for that is the `ThreadLocal`, a variable of which every thread has its own.
+
+Hand work to another thread, and two things can happen:
+
+<Seq actors={[['Asha', 'you'], ['Thread 1', 'srv'], ['Ravi', 'dns']]} msgs={[
+  [0, 1, 'Hello, I’m Asha', 'user = Asha', 'you'],
+  [1, 0, 'Your orders', 'Nobody clears it', 'srv'],
+  { bar: 'Back in the pool, still as Asha' },
+  [2, 1, 'A task that forgets to say who', 'user = Asha', 'dns'],
+  [1, 2, 'Asha’s orders', '', 'bad'],
+]} cap="It works in every test with one user. In production it shows someone a stranger’s data." />
+
+- **It’s missing.** The new thread knows nothing of your user, and nothing of your transaction. A `@Transactional` doesn’t reach into other threads, so what they write isn’t rolled back with the rest.
+- **It’s someone else’s.** Threads in a pool live on. What the last task left behind is still there.
+
+So pass what matters as **arguments**. If you set a `ThreadLocal`, remove it in a `finally`. For things that should travel along, such as the trace id, Spring has a `TaskDecorator`, which copies them over and clears them afterwards. Since Java 25 there are **scoped values**. They can’t be changed, and they end by themselves when the block ends.
+
+## A pool that waits for itself
+
+Two threads, two tasks. Each task gives a smaller task to **the same pool** and waits for it. The small ones sit in the queue. The threads that could run them are busy waiting for them. Nothing moves any more, for ever.
+
+It’s a [deadlock](/os/deadlocks) without a single lock. In a thread dump you’ll see all threads of the pool waiting in `get()` or `join()`. The rule: never wait for a task that has to run in your own pool.
+
+It also shows why different kinds of work need **different pools**. If slow PDF exports and quick emails share one, ten exports hold up every email.
+
+## With virtual threads
+
+[Virtual threads](/os/threads) make the pool unnecessary for work that mostly waits: start a new one for each task. In Spring Boot, `spring.threads.virtual.enabled=true` does that for `@Async` too. All the settings of the pool are then ignored.
+
+But with the pool, your limit is gone as well. Ten thousand tasks now ask your database at the same moment. Put the limit where it belongs, for example in a [semaphore](/os/races-and-locks) in front of the thing that’s scarce.
+
+Java is also working on **structured concurrency**: a block that starts several tasks and only ends when all have ended. If one fails, the others are stopped. In Java 27 it’s still a preview, so you have to switch it on.
+
+## See it yourself
+
+Save this as `Queue.java` and run it with `java Queue.java`:
+
+```java
+import java.util.concurrent.*;
+
+public class Queue {
+    public static void main(String[] args) {
+        var pool = new ThreadPoolExecutor(2, 4, 60, TimeUnit.SECONDS,
+                                          new ArrayBlockingQueue<>(3));
+        for (int n = 1; n <= 8; n++) {
+            try {
+                pool.execute(() -> { try { Thread.sleep(1000); } catch (InterruptedException e) { } });
+                System.out.println(n + ": " + pool.getPoolSize() + " threads, "
+                                     + pool.getQueue().size() + " waiting");
+            } catch (RejectedExecutionException e) {
+                System.out.println(n + ": refused");
+            }
+        }
+        pool.shutdown();
+    }
+}
+```
+
+<Term lines={[
+  ['srv', '1: 1 threads, 0 waiting'],
+  ['srv', '2: 2 threads, 0 waiting'],
+  ['dns', '3: 2 threads, 1 waiting'],
+  ['dns', '4: 2 threads, 2 waiting'],
+  ['dns', '5: 2 threads, 3 waiting'],
+  ['srv', '6: 3 threads, 3 waiting'],
+  ['srv', '7: 4 threads, 3 waiting'],
+  ['bad', '8: refused'],
+]} cap="Then replace the queue with new LinkedBlockingQueue<>(). It stops at two threads, whatever you do." />
+
+## Say it in an interview
+
+<Say>
+“A ThreadPoolExecutor first fills its core threads, then the queue, and only when the queue is full does it add threads up to the maximum. After that it rejects. So with an unbounded queue, which newFixedThreadPool has, the maximum never matters, and under load the tasks pile up in memory. I use a bounded queue, sized by how long a task may wait, and I choose what happens when it’s full. CallerRunsPolicy gives me backpressure.
+
+To combine slow calls I start all of them with CompletableFuture, on a pool of my own, with a timeout and a fallback for the parts that are optional. I know that a timeout doesn’t stop the work underneath.
+
+Two things go missing in pools: exceptions, which submit hides in the Future, and context such as the user or the transaction, because it’s tied to the thread.”
+</Say>
+
+## Check yourself
+
+<Q q="Core 5, maximum 20, a queue without a limit. How many threads run under heavy load?">Five. Extra threads only start when the queue is full, and this one never is.</Q>
+<Q q="Core 2, maximum 4, a queue of 3. Which task is the first to be refused, if none finishes?">The eighth. Two run, three wait, two more get extra threads. That’s seven.</Q>
+<Q q="A scheduled job has stopped running, and there’s no error in the log. What do you suspect?">It threw an exception once. scheduleAtFixedRate then never runs it again, and says nothing. Catch and log everything inside the task.</Q>
+<Q q="Three calls take 300, 200 and 400 ms. You use supplyAsync and it still takes 900. Why?">You probably wait for each one before starting the next, for example with join() in the same line or the same stream. Start all of them first, then wait.</Q>
+<Q q="Your CompletableFuture timed out. Is the slow call over?">No. Only you stopped waiting. The call goes on and keeps its thread. It needs a time limit of its own.</Q>
+<Q q="Why can a task in a pool see another user’s name?">The name was in a ThreadLocal, and nobody removed it. The thread was used again, with the old value still on it.</Q>

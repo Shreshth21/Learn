@@ -1,0 +1,12 @@
+---
+/** Lab for os/thread-pools. Rules in src/labs/grow.ts, picture in src/labs/grow.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/grow.ui'
+---
+<Play name="grow" lesson="os/thread-pools" ui={ui}
+  how="Two threads that stay, up to four if needed, and a queue in between."
+  cap="The rules of Java’s ThreadPoolExecutor, checked against a real one. Only here, an extra thread goes as soon as it’s idle. In Java it waits for a while first." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('grow', () => import('../../labs/grow.ui'))
+</script>

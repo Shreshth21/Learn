@@ -1838,5 +1838,189 @@
         "why": "Four lines, and you can see what your service does."
       }
     }
+  },
+  "dbms/app-and-database": {
+    "sections": {
+      "why-keep-connections-at-all": {
+        "tag": "both",
+        "why": "You meet the pool on the day it’s empty."
+      },
+      "how-many-do-you-need": {
+        "tag": "both",
+        "why": "One short sum, before anyone doubles the pool."
+      },
+      "four-ways-to-run-dry": {
+        "tag": "work",
+        "why": "Your service is down, and the database is bored."
+      },
+      "what-an-orm-does-for-you": {
+        "tag": "both",
+        "why": "A simple getter can be a query."
+      },
+      "one-page-31-queries": {
+        "tag": "both",
+        "why": "The page is slow, and the list of slow queries is empty."
+      },
+      "fetch-what-the-page-needs": {
+        "tag": "work",
+        "why": "The daily tools against it, and the traps in them."
+      },
+      "the-error-that-tells-you-the-truth": {
+        "tag": "work",
+        "why": "The first advice you’ll find online hides the problem."
+      },
+      "where-an-orm-isnt-the-right-tool": {
+        "tag": "work",
+        "why": "A nightly job takes four hours for one simple change."
+      },
+      "see-it-coming": {
+        "tag": "work",
+        "why": "Four lines of settings that save you a night."
+      }
+    }
+  },
+  "os/thread-pools": {
+    "sections": {
+      "two-things-a-pool-gives-you": {
+        "tag": "both",
+        "why": "Most people know one half, and it’s the smaller one."
+      },
+      "the-queue-that-never-fills": {
+        "tag": "both",
+        "why": "You raise the maximum, and nothing changes."
+      },
+      "when-its-full": {
+        "tag": "both",
+        "why": "You decide what gives. Otherwise Java does."
+      },
+      "who-hears-about-an-error": {
+        "tag": "work",
+        "why": "The nightly job stopped three weeks ago, and nobody knew."
+      },
+      "several-slow-calls-at-once": {
+        "tag": "work",
+        "why": "A page in 400 ms instead of 900."
+      },
+      "what-doesnt-come-along": {
+        "tag": "work",
+        "why": "The wrong name in a log, or on a screen."
+      },
+      "a-pool-that-waits-for-itself": {
+        "tag": "both",
+        "why": "Everything stands still, and there isn’t a lock in sight."
+      },
+      "with-virtual-threads": {
+        "tag": "work",
+        "why": "What you still need, and what you can delete."
+      }
+    }
+  },
+  "networks/web-security": {
+    "sections": {
+      "its-nearly-always-the-same-mistake": {
+        "tag": "both",
+        "why": "See the pattern once, and you’ll spot new attacks too."
+      },
+      "sql-injection": {
+        "tag": "both",
+        "why": "One line of code gives away the whole table."
+      },
+      "xss-a-script-in-a-comment": {
+        "tag": "both",
+        "why": "A review of a teapot changes someone’s email address."
+      },
+      "orders-that-arent-yours": {
+        "tag": "work",
+        "why": "The most common hole, and no tool finds it for you."
+      },
+      "csrf-the-browser-sends-it-but-you-didnt-ask": {
+        "tag": "both",
+        "why": "Before you switch the protection off, know what it does."
+      },
+      "ssrf-your-server-opens-doors": {
+        "tag": "both",
+        "why": "A preview of a link hands out the keys to your cloud."
+      },
+      "where-secrets-live": {
+        "tag": "work",
+        "why": "Someone will commit a key one day. What do you do first?"
+      },
+      "smaller-holes-quickly-closed": {
+        "tag": "work",
+        "why": "A list to go through before a new service goes live."
+      }
+    }
+  },
+  "dbms/consensus": {
+    "sections": {
+      "slow-and-dead-look-the-same": {
+        "tag": "both",
+        "why": "The reason behind every timeout you’ll ever set."
+      },
+      "a-lock-with-a-time-limit-is-only-a-hint": {
+        "tag": "work",
+        "why": "The Redis lock that most teams use, and what it can’t do."
+      },
+      "the-number-that-makes-it-safe": {
+        "tag": "both",
+        "why": "One extra column, and the late writer is turned away."
+      },
+      "how-do-they-choose-a-leader": {
+        "tag": "both",
+        "why": "It happens inside tools you already use."
+      },
+      "how-a-change-becomes-safe": {
+        "tag": "book",
+        "why": "You won’t build it. But you’ll know why a write has to wait."
+      },
+      "why-three-or-five-and-never-four": {
+        "tag": "both",
+        "why": "The question comes up with every cluster you set up."
+      },
+      "never-trust-a-clock": {
+        "tag": "both",
+        "why": "The newer change disappears, without any error."
+      },
+      "what-do-you-take-in-practice": {
+        "tag": "work",
+        "why": "Mostly it’s a table you already have."
+      }
+    }
+  },
+  "os/kubernetes": {
+    "sections": {
+      "what-you-really-write": {
+        "tag": "work",
+        "why": "The file you’ll copy from the last project."
+      },
+      "three-questions-three-probes": {
+        "tag": "work",
+        "why": "The wrong probe turns a slow database into an outage."
+      },
+      "a-release-copy-by-copy": {
+        "tag": "both",
+        "why": "Why a stuck release can be good news."
+      },
+      "saying-goodbye": {
+        "tag": "work",
+        "why": "A few errors with each release that look like chance."
+      },
+      "memory-and-cpu": {
+        "tag": "both",
+        "why": "Two numbers that look alike, and do different things."
+      },
+      "if-a-pod-wont-run": {
+        "tag": "work",
+        "why": "You read one word in a list, and know where to look."
+      },
+      "settings-and-secrets": {
+        "tag": "work",
+        "why": "You changed a setting, and nothing happened."
+      },
+      "as-many-as-you-need": {
+        "tag": "both",
+        "why": "Why four copies turn into six."
+      }
+    }
   }
 }

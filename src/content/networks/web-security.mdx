@@ -1,0 +1,242 @@
+---
+n: 16
+title: The attacks you must block yourself
+short: SQL injection, XSS, CSRF, SSRF, secrets
+part: The web
+minutes: 30
+intro: HTTPS protects the way to your server. It does nothing about what arrives there. Some holes are in your own code, and no firewall or library closes them for you. Here are the ones a developer meets, how each works, and the fix that really holds.
+sources:
+  - ['OWASP Top 10, 2025', 'https://owasp.org/Top10/2025/']
+  - ['OWASP: SQL injection', 'https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html']
+  - ['OWASP: cross-site scripting', 'https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html']
+  - ['OWASP: ids of other people', 'https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html']
+  - ['OWASP: mass assignment', 'https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html']
+  - ['OWASP: CSRF', 'https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html']
+  - ['OWASP: SSRF', 'https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html']
+  - ['OWASP: secrets', 'https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html']
+  - ['OWASP: file upload', 'https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html']
+  - ['MDN: Content Security Policy', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP']
+  - ['MDN: innerHTML', 'https://developer.mozilla.org/en-US/docs/Web/API/Element/innerHTML']
+  - ['MDN: Set-Cookie', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie']
+  - ['AWS: instance metadata', 'https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html']
+  - ['Spring Security: CSRF', 'https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html']
+  - ['Spring Security: headers', 'https://docs.spring.io/spring-security/reference/servlet/exploits/headers.html']
+  - ['GitHub: a secret in a repository', 'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository']
+---
+import InjectLab from '../../components/labs/InjectLab.astro'
+
+<Walk label="A text that becomes a command" h={248}
+  nodes={{ you: [48, 124, 'A visitor', 'laptop', 'you'], app: [180, 124, 'Your server', 'server', 'srv'], db: [312, 124, 'Orders', 'db', 'srv'] }}
+  wires={['you-app', 'app-db']}
+  steps={[
+    { title: 'A harmless box', text: 'Asha is logged in and looks for her paid orders. She types: paid. Your server puts that word into its query.', on: ['you', 'app'], wires: ['you-app'], tone: 'you', say: [[114, 82, 'paid', 'you']] },
+    { title: 'The query is just a text', text: 'Your code glues it together: … status = \'paid\'. The database reads the whole line and can’t tell which part came from you and which from her.', on: ['app', 'db'], wires: ['app-db'], tone: 'srv', say: [[246, 82, 'her 2 orders', 'srv']] },
+    { title: 'Someone types a quote', text: 'The next visitor types: paid\' OR 1=1 --. The quote ends the text early. What follows is no longer a text. It’s a command.', on: ['you', 'app'], wires: ['you-app'], tone: 'bad', say: [[114, 82, 'paid\' OR 1=1 --', 'bad']] },
+    { title: 'The database obeys', text: '“Paid, or one equals one.” One always equals one, so every row fits. Out come the orders of all customers.', on: ['app', 'db'], wires: ['app-db'], tone: 'bad', say: [[246, 82, 'all orders', 'bad']] },
+    { title: 'Text stays text', text: 'The fix: send the query and the value separately. Then the database looks for a status with this strange name, and finds nothing.', on: ['you', 'app', 'db'], wires: ['you-app', 'app-db'], tone: 'srv', say: [[246, 82, '0 orders', 'srv']] },
+  ]} cap="Only try such things on systems that belong to you." />
+
+<InjectLab />
+
+## It’s nearly always the same mistake
+
+Something from outside is taken for something it isn’t:
+
+<Hops items={[
+  ['A text becomes a command', 'in the database: SQL injection. In someone’s browser: cross-site scripting.', 'bad'],
+  ['An id becomes a permission', 'You ask for order 1043 and get it, although it isn’t yours.', 'bad'],
+  ['A cookie becomes a wish', 'The browser sent it, but the person never wanted this: CSRF.', 'bad'],
+  ['An address becomes a trip', 'Your server fetches whatever link it’s given, even inside your own network: SSRF.', 'bad'],
+]} />
+
+The OWASP Top 10 is a well-known list of what goes wrong most often. In the 2025 edition, **broken access control** is number one, and it counts CSRF and SSRF as part of it. Injection is number five. None of them is a clever trick. They’re small things that somebody forgot.
+
+## SQL injection
+
+The dangerous line looks innocent:
+
+```java
+// never do this
+String sql = "SELECT * FROM orders"
+    + " WHERE owner = '" + user
+    + "' AND status = '" + status + "'";
+```
+
+And this is the fix. The question mark holds the place, and the value travels on its own:
+
+```java
+var st = connection.prepareStatement(
+    "SELECT * FROM orders"
+    + " WHERE owner = ? AND status = ?");
+st.setString(1, user);
+st.setString(2, status);
+```
+
+It’s complete. No input can break out of it, because the database has read the query before it sees the value. With JPA, use `:status` in the query. Gluing text into JPQL is just as dangerous as into SQL.
+
+Two things can’t be a question mark: **names** of tables and columns, and the **direction** of sorting. If people may choose how a list is sorted, don’t pass on their text. Pick from your own list:
+
+```java
+String column = switch (request.sort()) {
+    case "date"  -> "created_at";
+    case "total" -> "total";
+    default      -> throw new BadRequest("Can't sort by that");
+};
+```
+
+What doesn’t help: removing quotes by hand. You’ll miss a case. And also treat what comes **out of your own database** as input. Somebody typed it once.
+
+As a second line of defence, the app’s database user shouldn’t be allowed to do more than the app needs. An app that only reads and writes orders doesn’t have to be able to delete tables.
+
+## XSS: a script in a comment
+
+**Cross-site scripting** is the same mistake in the browser. Somebody writes a review, and your page shows it to everyone:
+
+<Seq actors={[['Attacker', 'mid'], ['Your site', 'srv'], ['Asha', 'you']]} msgs={[
+  [0, 1, 'A review for your shop', 'Nice! <img src=x onerror=…>', 'bad'],
+  [2, 1, 'Show me the reviews', '', 'you'],
+  [1, 2, 'The page, with the review in it', 'Asha’s browser runs the script', 'bad'],
+  [2, 1, 'Change my email address', 'Sent by the script, as Asha', 'bad'],
+]} cap="To the browser, the script is part of your page. So it may do everything that Asha may do." />
+
+**The fix is to show text as text.** Then `<` becomes `&lt;` in the page, and the browser draws it instead of obeying it. React, Angular, Vue and most template engines do that on their own. The holes appear where someone goes around them:
+
+- `innerHTML`, or `dangerouslySetInnerHTML` in React. For plain text, use `textContent`.
+- A link that a user may choose. `javascript:…` is an address too. Only allow `https:`.
+- Text from users that has to contain HTML, for example from an editor. Clean it with a well-kept library such as DOMPurify. Don’t write your own.
+
+And a second net, in case something slips through: a **Content Security Policy**. With this header you tell the browser which scripts belong to you:
+
+```http
+Content-Security-Policy: script-src 'nonce-R4nd0mEachTime'; object-src 'none'; base-uri 'none'
+```
+
+Only scripts that carry this number may run, and it’s a new one for each page. Try it first as `Content-Security-Policy-Report-Only`. That only reports what it would have blocked.
+
+A login cookie with `HttpOnly` can’t be read by a script. That’s good, but it isn’t a cure. The script can still act as Asha for as long as the page is open.
+
+## Orders that aren’t yours
+
+`GET /orders/1042` shows your order. What does `/orders/1043` show? If your code only checks that you’re logged in, it shows the order of a stranger. It’s the most common hole of all, and no tool finds it for you, since only you know who may see what. The check belongs into the query. That’s explained in [the lesson on logging in](/networks/auth).
+
+It has a brother. You accept a whole object from outside:
+
+```java
+@PutMapping("/me")
+User update(@RequestBody User user) {
+    return users.save(user);
+}
+```
+
+Someone sends `{"name": "Asha", "role": "ADMIN"}`, and your library kindly fills in every field. This is called **mass assignment**. So never use your database class for input. Write a small class with exactly the fields that people may change.
+
+## CSRF: the browser sends it, but you didn’t ask
+
+Browsers attach cookies by themselves. **Cross-site request forgery** makes use of that:
+
+<Hops items={[
+  ['Asha is logged in to her bank', 'A cookie proves it.', 'you'],
+  ['She opens another site', 'It contains a hidden form that points to bank.example/transfer, and sends it off.', 'bad'],
+  ['Her browser attaches the cookie', 'It belongs to bank.example, and that’s where the form goes.', 'dns'],
+  ['The bank sees Asha', 'Right cookie, right form. It pays.', 'bad'],
+]} />
+
+What helps:
+
+- **`SameSite=Lax`** on the login cookie. Then it isn’t sent along with a form from another site. Set it yourself. Not every browser uses it by default.
+- **A token in the form.** Your page contains a random value, and only your page knows it. In Spring Security this is on by default for everything that changes data.
+- **`GET` never changes anything.** Both protections let `GET` through. A link such as `/delete?id=7` is open to everyone.
+
+A login that doesn’t use a cookie, but sends a token in the `Authorization` header, doesn’t have this problem, because the browser never adds that by itself. Then, and only then, may you switch the protection off. “It makes my POST fail with 403” is no reason.
+
+## SSRF: your server opens doors
+
+A chat app shows a preview of links. For that, **your server** loads the page behind the link. And your server stands inside your network:
+
+<Seq actors={[['Attacker', 'bad'], ['Your server', 'srv'], ['Inside', 'lock']]} msgs={[
+  [0, 1, 'Make me a preview, please', 'http://169.254.169.254/latest/…', 'bad'],
+  [1, 2, 'GET /latest/…', 'Only reachable from here', 'srv'],
+  [2, 1, 'Access keys of this server', '', 'lock'],
+  [1, 0, 'Here’s your preview', 'With the keys in it', 'bad'],
+]} cap="169.254.169.254 is a special address in AWS. A server can ask it for its own details, including temporary keys." />
+
+It’s called **server-side request forgery**. Anything your server fetches on request can be used this way: previews, pictures from a link, webhooks, PDF makers.
+
+- If you know where it may go, keep **a list of allowed hosts**, and compare the whole name.
+- If any address must work, look at the **IP address** after the DNS lookup. Refuse private and special ranges, and connect to exactly the address you checked. If you look it up a second time, the answer may be a different one.
+- **Don’t follow redirects** without checking again.
+- In AWS, require **IMDSv2**. It wants a token first, which has to be fetched with a `PUT`. Many holes of this kind can only send a `GET`.
+
+## Where secrets live
+
+Passwords, API keys, signing keys. The rule is short: **not in the code**. Git never forgets. Deleting the line in the next commit changes nothing, because the old one is still there, and so are all the copies people have made.
+
+**A key got into a repository. What now?** The order matters:
+
+<Hops items={[
+  ['Make it useless', 'Revoke it or replace it, at once. From then on it doesn’t matter who has it.', 'bad'],
+  ['Look for traces', 'Was it used in the meantime? By whom?', 'dns'],
+  ['Then clean up', 'And find out how it got there. GitHub can refuse a push that contains a known kind of key.', 'srv'],
+]} />
+
+And where do they belong?
+
+<Grid items={[
+  ['Best', 'srv', ['No fixed key at all: a role for the server, with keys that change by themselves', 'A secret manager that knows who read what']],
+  ['Fine with care', 'dns', ['Variables from the outside when the app starts. They can end up in error reports and logs']],
+  ['Never', 'bad', ['The repository, also a private one', 'A Docker image', 'Anything the browser loads. Everyone can read it']],
+]} />
+
+Every secret will leak one day. So make sure you can **replace it within minutes**, without a release. If you’ve never tried, you can’t.
+
+## Smaller holes, quickly closed
+
+| What | Do this |
+|---|---|
+| Files that people upload | Give them a new name, limit size and type, and keep them outside the folder your web server delivers from. Don’t believe the `Content-Type` |
+| Error pages | Show a number, not the stack trace. The details belong in your log |
+| Libraries | Know what you use, and update it. Supply chain failures are number three on the OWASP list |
+| Login and search | [Limit the number of tries](/networks/api-design) |
+| Headers | Spring Security sends sensible ones, such as `X-Content-Type-Options: nosniff`. It doesn’t send a Content Security Policy. That one is up to you |
+
+## See it yourself
+
+On your own project:
+
+```bash
+# was there ever a password in here?
+# this also finds deleted lines
+git log -p --all -S 'password=' | head -40
+
+# which protective headers do you send?
+curl -sI https://example.com |
+  grep -iE 'content-sec|strict|x-|cookie'
+```
+
+And in `psql`, watch how a value stays a value:
+
+```sql
+PREPARE find(text) AS SELECT * FROM orders WHERE status = $1;
+EXECUTE find('paid');
+-- 0 rows. It's just an odd status
+EXECUTE find('paid'' OR 1=1 --');
+```
+
+## Say it in an interview
+
+<Say>
+“Most of these attacks take input for something it isn’t. Against SQL injection I use bound parameters everywhere, and an allow list for things that can’t be parameters, like a sort column. Against XSS I rely on the framework’s escaping, avoid innerHTML, sanitize where HTML is really needed, and add a Content Security Policy as a second layer.
+
+Broken access control is number one on the OWASP list. So each query includes the owner, and request bodies are mapped to their own classes. CSRF only matters if the browser sends the login by itself, as with cookies. There I use SameSite and the framework’s token. If my server fetches addresses from users, I think of SSRF: an allow list, or a check of the resolved IP, and no blind redirects.
+
+Secrets live in a secret manager, not in the repository. If one leaks, I rotate it first and clean up later.”
+</Say>
+
+## Check yourself
+
+<Q q="Why does a prepared statement stop SQL injection completely?">The database gets the query first and the value separately. It has already understood the query by then, so nothing in the value can become part of it.</Q>
+<Q q="Users may sort a list by any column. How do you build that safely?">A column name can’t be a parameter. So compare their choice with your own fixed list, and put your own text into the query, never theirs.</Q>
+<Q q="Your login cookie is HttpOnly. Is XSS harmless now?">No. The script can’t read the cookie, but it runs inside your page and can send any request as that person.</Q>
+<Q q="When may you turn CSRF protection off?">If the browser never sends the login by itself, for example when each request carries a token in the Authorization header. With a login cookie, leave it on.</Q>
+<Q q="Your app loads pictures from links that users paste. What’s the danger?">The link can point to something only your server can reach, such as an internal service or the metadata address in the cloud. Check the address it leads to, also after redirects.</Q>
+<Q q="Somebody committed an API key and removed it five minutes later. What do you do first?">Revoke it. It’s still in the history, and may have been copied. Cleaning the repository comes after that, if at all.</Q>

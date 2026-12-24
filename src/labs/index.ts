@@ -47,4 +47,9 @@ export const LABS: Record<string, string> = {
   'ai/quality-and-safety': 'Stop the leak, however the attack is worded',
   'ai/inside-the-transformer': 'Get “it” to look at “animal” with at least 80%',
   'ai/ai-in-production': 'Halve the bill without a smaller model',
+  'dbms/app-and-database': 'Serve 500 requests a second with ten connections',
+  'os/thread-pools': 'Get the pool to start a third thread',
+  'networks/web-security': 'Read other people’s orders through a search box',
+  'dbms/consensus': 'Replace new prices with old ones, although there’s a lock',
+  'os/kubernetes': 'Ship a broken version without anyone noticing',
 }

@@ -1,0 +1,12 @@
+---
+/** Lab for networks/web-security. Rules in src/labs/inject.ts, picture in src/labs/inject.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/inject.ui'
+---
+<Play name="inject" lesson="networks/web-security" ui={ui}
+  how="A search box for your own orders. Put your text together from these pieces."
+  cap="This reads the query as a real database does, and was compared with one. Only ever try it on a system of your own." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('inject', () => import('../../labs/inject.ui'))
+</script>

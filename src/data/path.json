@@ -106,10 +106,7 @@
         },
         {
           "id": "dbms/app-and-database",
-          "status": "gap",
-          "title": "Your app and the database: pools, ORMs and N+1",
-          "why": "An empty connection pool can stop a healthy service, and an ORM can send 500 queries for one page.",
-          "priority": "should"
+          "status": "live"
         },
         {
           "id": "dbms/normalization",
@@ -150,10 +147,7 @@
         },
         {
           "id": "os/thread-pools",
-          "status": "gap",
-          "title": "Thread pools and async work in Java",
-          "why": "What happens when the queue is full, and how to combine several slow calls.",
-          "priority": "should"
+          "status": "live"
         }
       ]
     },
@@ -188,10 +182,7 @@
         },
         {
           "id": "networks/web-security",
-          "status": "gap",
-          "title": "The attacks you must block yourself",
-          "why": "SQL injection, XSS, reading other people’s data by changing an id, and where to keep secrets.",
-          "priority": "should"
+          "status": "live"
         }
       ]
     },
@@ -227,10 +218,7 @@
         },
         {
           "id": "dbms/consensus",
-          "status": "gap",
-          "title": "Who is in charge? Leaders, locks and clocks",
-          "why": "How several servers agree on one leader, and why a simple Redis lock can fail you.",
-          "priority": "should"
+          "status": "live"
         },
         {
           "id": "dbms/choosing-a-database",
@@ -259,10 +247,7 @@
         },
         {
           "id": "os/kubernetes",
-          "status": "gap",
-          "title": "Kubernetes for the person who writes the app",
-          "why": "Probes, memory limits and rollouts decide whether your release goes well.",
-          "priority": "should"
+          "status": "live"
         },
         {
           "id": "dbms/migrations",
