@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/normalization. Rules in src/labs/twice.ts, picture in src/labs/twice.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/twice.ui'
+---
+<Play name="twice" lesson="dbms/normalization" ui={ui}
+  how="One table with orders, and each order also says where the customer lives. Change a city."
+  cap="Two cities are enough for this. The two tables at the end are what the lesson calls third normal form." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('twice', () => import('../../labs/twice.ui'))
+</script>

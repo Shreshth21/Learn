@@ -1,0 +1,29 @@
+---
+/** A section heading, followed by its tag. Used for every ## and ### in a lesson. The heading itself stays a plain h2 or h3 with its id. */
+import { LABEL, lessonAt, sectionOf } from '../sections'
+import TagMark from './TagMark.astro'
+interface Props { as: 'h2' | 'h3'; id: string }
+const { as: H, id } = Astro.props
+const s = sectionOf(lessonAt(Astro.url), id)
+---
+<H id={id}><slot /></H>
+{s && (
+  <div class="sectag" data-tag={s.tag}>
+    {s.why ? <><button type="button" data-why aria-expanded="false" aria-controls={`why-${id}`}><TagMark tag={s.tag} />{LABEL[s.tag]}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg></button><span class="why" id={`why-${id}`}>{s.why}</span></> : <span class="only"><TagMark tag={s.tag} />{LABEL[s.tag]}</span>}
+  </div>
+)}
+{id === 'check-yourself' && <p class="score" data-score>Answer first, in your head or in a few words. Then compare.</p>}
+<style>
+  .sectag { position: relative; display: flex; flex-wrap: wrap; align-items: center; margin: -10px 0 8px; font-size: 14.5px; line-height: 1.4; color: var(--mute); }
+  h3 + .sectag { margin-top: -6px; }
+  .sectag button, .only { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 6px 0 0; border: 0; background: none; color: inherit; }
+  .i { width: 15px; height: 15px; margin-left: -3px; transition: transform 160ms var(--out); } [aria-expanded='true'] .i { transform: rotate(180deg); }
+  [data-tag='work'] { color: var(--text2); }
+  .why { display: none; flex-basis: 100%; max-width: 58ch; margin: -4px 0 12px 20px; color: var(--text2); font-size: 15.5px; line-height: 1.5; } [aria-expanded='true'] + .why { display: block; }
+  .score { color: var(--mute); }
+  /* A mouse gets the reason on hover, without moving the page. */
+  @media (hover: hover) and (pointer: fine) {
+    .sectag button:hover { color: var(--text); }
+    [data-why][aria-expanded='false']:hover + .why { display: block; position: absolute; z-index: 4; left: 0; top: 38px; margin: 0; padding: 12px 16px; border-radius: 10px; background: #3b3e43; color: var(--text); box-shadow: 0 8px 22px rgb(0 0 0 / 0.4); }
+  }
+</style>

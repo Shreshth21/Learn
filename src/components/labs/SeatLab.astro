@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/isolation. Rules in src/labs/seat.ts, picture in src/labs/seat.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/seat.ui'
+---
+<Play name="seat" lesson="dbms/isolation" ui={ui}
+  how="Two people, one seat, and an app that looks before it takes. You choose who goes next."
+  cap="This is how PostgreSQL behaves. Both apps read the seat, decide in their own code, and then update the row." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('seat', () => import('../../labs/seat.ui'))
+</script>

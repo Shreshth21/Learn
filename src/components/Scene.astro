@@ -1,0 +1,61 @@
+---
+/**
+ * The big picture on the home page: one request, from the phone to the server, the database and the model, and back.
+ * Every model is a link to its course. The blue button on the phone sends a request through the whole scene.
+ */
+import { base, bounds, ISLES, type IsleId } from '../draw/isles'
+import { onTop, word } from '../draw/iso'
+import { route, spot, TALL, WIDE, type Staging } from '../draw/scene'
+import { COURSES, type CourseId } from '../courses'
+interface Props { lessons: Record<CourseId, string[]> }
+const { lessons } = Astro.props
+const ids: IsleId[] = ['ai', 'os', 'dbms', 'you', 'networks']
+const pc = (n: number) => `${Math.round(n * 1000) / 10}%`
+const place = (st: Staging, id: IsleId, v: string) => {
+  const [bx, by, bw] = bounds(id), [x, y] = spot(st, st.at[id]), k = st.s / 10
+  return `--x${v}:${pc((x + bx * k) / st.w)};--y${v}:${pc((y + by * k) / st.h)};--w${v}:${pc((bw * k) / st.w)}`
+}
+const art = (id: IsleId) => {
+  const m = ISLES[id]
+  if (id === 'you') return m.art + onTop(0, m.d + 1.75, 0, word(1.5, 0, 1.75, 'You', 'sign') + '<text x="1.5" y="1.45" font-size="1.05" class="sign2">tap the phone</text>')
+  return base(m.w, m.d, lessons[id], id) + m.art + onTop(0, m.d + 1.75, 0, word(0.9, 0, 1.75, COURSES[id].name, 'sign') + `<text x="0.9" y="1.45" font-size="1.05" class="sign2" data-count="${id}">${lessons[id].length} lessons</text>`)
+}
+const stagings = [['wide', WIDE], ['tall', TALL]] as const
+---
+<div class="scene" data-scene style={`--tall:${TALL.w}/${TALL.h};--wide:${WIDE.w}/${WIDE.h}`}>
+  {stagings.map(([name, st]) => (
+    <svg class={`ground ${name}`} viewBox={`0 0 ${st.w} ${st.h}`} aria-hidden="true">
+      {(Object.keys(st.at) as IsleId[]).map((id) => { const m = ISLES[id], [x, y] = st.at[id], pts = [[x + 0.4, y + m.d], [x + m.w, y + m.d], [x + m.w + 2.2, y + m.d - 1], [x + m.w + 2.2, y + 0.4], [x + m.w, y]] as [number, number][]; return <path class="cast" d={route(st, pts) + 'z'} /> })}
+      {Object.entries(st.runs).map(([k, pts]) => <><path class="run" d={route(st, pts)} /><path class="wire" d={route(st, pts)} /><path class="sig" data-sig={k} pathLength="1" d={route(st, pts)} /></>)}
+      <g class="req" data-req><path class="r1" d="M-9 -3L0 -8.200L9 -3L0 2.200z" /><path class="r2" d="M-9 -3L0 2.200V12L-9 6.800z" /><path class="r3" d="M9 -3L0 2.200V12L9 6.800z" /></g>
+    </svg>
+  ))}
+  {ids.map((id) => {
+    const b = bounds(id), style = `${place(WIDE, id, '')};${place(TALL, id, 't')};view-transition-name:isle-${id}`
+    const svg = `<svg class="iso" viewBox="${b.join(' ')}" aria-hidden="true">${art(id)}</svg>`
+    return id === 'you'
+      ? <button type="button" class="isle" data-isle="you" style={style} aria-label="Send a request" set:html={svg} />
+      : <a class="isle" data-isle={id} href={`/${id}`} style={style} data-name={COURSES[id].name} data-about={COURSES[id].about} data-progress={`${lessons[id].length} lessons`} aria-label={`${COURSES[id].name}: ${COURSES[id].about}`} set:html={svg} />
+  })}
+</div>
+<style>
+  .scene { position: relative; width: 100%; aspect-ratio: var(--tall); }
+  .ground { position: absolute; inset: 0; height: 100%; } .wide { display: none; }
+  .isle { position: absolute; left: var(--xt); top: var(--yt); width: var(--wt); padding: 0; border: 0; background: none; display: block; pointer-events: none; color: inherit; -webkit-touch-callout: none; }
+  .isle :global(path), .isle :global(ellipse), .isle :global(text) { pointer-events: auto; cursor: pointer; }
+  .isle:focus-visible { outline-offset: 2px; border-radius: 16px; }
+  .cast { fill: #131416; }
+  .run { fill: none; stroke: #101113; stroke-width: 8; stroke-linejoin: round; } .wire { fill: none; stroke: #3f4248; stroke-width: 2; stroke-linejoin: round; }
+  .sig { fill: none; stroke: var(--you); stroke-width: 2.6; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: opacity 300ms; }
+  .sig.live { opacity: 1; } .sig.back { stroke: var(--srv); }
+  .req { opacity: 0; } .req.go { opacity: 1; } .r1 { fill: #8cc8fb; } .r2 { fill: #3d8fdc; } .r3 { fill: #2569a8; }
+  .req.back .r1 { fill: #7ed8ad; } .req.back .r2 { fill: #399b6d; } .req.back .r3 { fill: #256c4b; }
+  .isle :global(.sign) { font-family: var(--display); font-weight: 700; fill: var(--text); letter-spacing: -0.03em; transition: fill 160ms; } .isle :global(.sign2) { font-family: var(--sans); font-weight: 500; fill: var(--mute); }
+  .isle :global(.floor > .ia) { transition: fill 160ms; } .isle.on :global(.floor > .ia) { fill: #3b3e43; }
+  @media (min-width: 760px) {
+    .scene { aspect-ratio: var(--wide); } .wide { display: block; } .tall { display: none; }
+    .isle { left: var(--x); top: var(--y); width: var(--w); }
+    .run { stroke-width: 11; } .wire { stroke-width: 2.6; } .sig { stroke-width: 3.4; }
+  }
+</style>
+<style is:global>@import '../styles/alive.css';</style>

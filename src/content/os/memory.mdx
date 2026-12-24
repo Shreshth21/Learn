@@ -12,6 +12,7 @@ sources:
   - ['Linux manual: mmap', 'https://man7.org/linux/man-pages/man2/mmap.2.html']
   - ['Linux manual: free', 'https://man7.org/linux/man-pages/man1/free.1.html']
 ---
+import FramesLab from '../../components/labs/FramesLab.astro'
 
 <Walk label="Two programs using the same address" h={260}
   nodes={{ a: [56, 60, 'Program A', 'app', 'you'], b: [56, 180, 'Program B', 'app', 'dns'], t: [180, 120, 'Translation', 'book', 'mid'], r: [304, 120, 'Memory', 'ram', 'srv'] }}
@@ -22,6 +23,8 @@ sources:
     { title: 'B’s address, another table', text: 'Program B has its own table. For B, the same address means slot 2.', on: ['b', 't', 'r'], wires: ['b-t', 't-r'], tone: 'dns', say: [[170, 214, '4096', 'dns'], [300, 66, 'slot 2', 'dns']] },
     { title: 'They can’t reach each other', text: 'There’s no number B could use to get at slot 7, because it isn’t in B’s table.', on: ['a', 'b', 'r'], say: [[280, 66, '7 is A’s, 2 is B’s', 'srv']] },
   ]} />
+
+<FramesLab />
 
 The addresses a program uses are **virtual**. The places in the memory chips are **physical**. A part of the CPU called the **MMU** (memory management unit) translates between them on every single access.
 
@@ -75,6 +78,16 @@ A **page fault** sounds like an error, but mostly it’s routine.
 
 This is how loading **on demand** works. Start a 200 MB program and only the pages it touches get read. And when you ask for 1 GB, Linux says yes at once, but hands out real memory only as you write to it.
 
+**How much do major faults cost?** Say memory answers in 10 ns, and a hard disk in 5 ms. Only one access in a hundred has to go to the disk:
+
+<Term lines={[
+  ['srv', '99% × 10 ns        =      9.9 ns'],
+  ['bad', ' 1% × 5,000,000 ns = 50,000.0 ns'],
+  ['bad', 'on average           50,009.9 ns'],
+]} cap="Round numbers, to show the scale. One miss in a hundred, and memory is 5,000 times slower on average. With an SSD that answers in 0.1 ms it’s still 100 times." />
+
+That’s why a server that runs out of memory and starts swapping doesn’t get a little slower. It seems to stop.
+
 ## When memory runs low
 
 The kernel needs to free some frames. It goes for pages that haven’t been used lately.
@@ -83,7 +96,7 @@ The kernel needs to free some frames. It goes for pages that haven’t been used
 - A changed page from a file must be written back first.
 - Memory your program made itself (the heap) has no file. It can only go to **swap**, an area on the disk kept for this.
 
-Which page to throw out? The classic methods, and a question you may get in an interview:
+Which page to throw out? The classic methods. Every cache you’ll ever run has to answer the same question:
 
 | Method | Throw out | Note |
 |---|---|---|
@@ -168,6 +181,7 @@ If a page isn’t mapped, there’s a page fault. It may just need setting up, o
 <Q q="Two processes both print the address 0x5000 for a variable. Are they sharing memory?">Not by that fact. These are virtual addresses, and each process has its own table, so they normally lead to different physical places.</Q>
 <Q q="What does the TLB do?">It caches recent translations from virtual page to physical frame, so the CPU needn’t walk the page table each time.</Q>
 <Q q="Is a page fault an error?">Usually not. It’s how memory gets loaded on demand. Only access to an address you don’t own is an error.</Q>
+<Q q="Only 1% of memory accesses go to a hard disk. Why does the whole program crawl?">Because the disk is so much slower. At 10 ns for memory and 5 ms for the disk, that 1% makes the average access about 5,000 times slower.</Q>
 <Q q="With 4 KB pages, what are the page number and offset of address 8,200?">Page 2, offset 8, since 2 × 4,096 = 8,192.</Q>
 <Q q="free shows only 300 MB free on a 16 GB server. Is that a problem?">Not by itself. Check “available” and whether it’s swapping. Linux fills spare memory with cached files on purpose.</Q>
 <Q q="Why are local variables thread-safe, but objects not?">Each thread has its own stack. Objects live on the heap, which all threads share.</Q>

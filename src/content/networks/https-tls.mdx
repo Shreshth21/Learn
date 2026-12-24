@@ -11,7 +11,9 @@ sources:
   - ['RFC 5280: certificates', 'https://www.rfc-editor.org/rfc/rfc5280']
   - ['RFC 6797: HSTS', 'https://www.rfc-editor.org/rfc/rfc6797']
   - ['DigiCert: certificate lifetimes from 2026 to 2029', 'https://www.digicert.com/faq/tls-ssl-certificate-validity']
+  - ['JEP 527: quantum-resistant key exchange in Java 27', 'https://openjdk.org/jeps/527']
 ---
+import SpyLab from '../../components/labs/SpyLab.astro'
 
 <Walk label="The TLS 1.3 handshake" h={206}
   nodes={{ you: [46, 110, 'You', 'laptop', 'you'], srv: [314, 110, 'Server', 'server', 'srv'] }}
@@ -23,6 +25,8 @@ sources:
     { title: 'You check it', text: 'Is the name right? Is it in date? Was it signed by someone your device trusts? If not, you see a warning page.', on: ['you'], say: [[92, 62, 'Name, dates, issuer', 'you']] },
     { title: 'Talk', text: 'You send “finished” and your first request right behind it. One extra round trip in total.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'lock', say: [[180, 62, 'Finished + GET /', 'you']] },
   ]} />
+
+<SpyLab />
 
 **HTTPS is ordinary HTTP sent through TLS.** Nothing about the methods, headers or status codes changes. You may hear people say “SSL”. That’s the old name: every version of SSL is long retired, and so are TLS 1.0 and 1.1. Today it’s TLS 1.2 or 1.3.
 
@@ -62,6 +66,8 @@ This is the clever bit, called **Diffie-Hellman key exchange**. Here it is with 
 Both reach **2**, and 2 was never sent. An eavesdropper sees 23, 5, 8 and 19. To get the secret they’d have to work backwards to the 6 or the 15. With these numbers that’s easy. With the enormous ones used in practice, it isn’t feasible with any computer we have today.
 
 Fresh secrets are normally picked for each connection and then thrown away. So even if someone records your traffic today and steals the server’s private key next year, they still can’t read it. That’s **forward secrecy**, and TLS 1.3 always provides it for a normal handshake.
+
+There’s one worry left: a large quantum computer could one day work backwards, and then read traffic recorded today. So TLS 1.3 connections are moving to a **hybrid** exchange that mixes this method with a newer one built to resist that. You’ll see its name, **X25519MLKEM768**, in tools. Java uses it by default from version 27, if the other side supports it too.
 
 ## Certificates: proving who you are
 

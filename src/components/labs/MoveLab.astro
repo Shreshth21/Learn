@@ -1,0 +1,12 @@
+---
+/** Lab for networks/dns. Rules in src/labs/move.ts, picture in src/labs/move.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/move.ui'
+---
+<Play name="move" lesson="networks/dns" ui={ui}
+  how="You own a site and you’re moving it. Resolvers around the world remember its address. The clock starts when you change it."
+  cap="The site always has visitors, so a resolver asks again as soon as its copy runs out. Some software in the real world keeps an address longer than it should." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('move', () => import('../../labs/move.ui'))
+</script>

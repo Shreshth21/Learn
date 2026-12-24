@@ -1,0 +1,45 @@
+---
+/**
+ * The frame every lab sits in: one challenge, a stage, controls, one line that says what's happening, and what you proved.
+ * The model's rules live in src/labs/<name>.ts, its behaviour on screen in src/labs/<name>.ui.ts, loaded when the lab comes near.
+ */
+import { LABS } from '../labs'
+interface Props { name: string; /** course/lesson, or course/lesson#name for a second lab. The challenge itself is in src/labs/index.ts. */ lesson: string; how: string; cap: string; first: string }
+const { name, lesson, how, cap, first } = Astro.props, goal = LABS[lesson]
+---
+<section class="lab" id={lesson.split('#')[1] ?? 'lab'} data-lab={name} aria-labelledby={`lab-${name}`}>
+  <header>
+    <svg class="iso n flag" viewBox="-9.500 -10.700 19 21.400" aria-hidden="true"><path class="ib" d="M-8.700 -5L0 0V10L-8.700 5z" /><path class="ic" d="M8.700 -5L0 0V10L8.700 5z" /><path class="ia" d="M0 -10L8.700 -5L0 0L-8.700 -5z" /></svg>
+    <div><p class="goal disp" id={`lab-${name}`} role="heading" aria-level="2">{goal}</p><p class="how">{how}</p></div>
+  </header>
+  <div class="stage grid-floor" data-stage><slot name="stage" /></div>
+  <div class="deck">
+    <div class="line" aria-live="polite"><p class="now" data-now>{first}</p><div class="won" data-won hidden><p data-proof></p><div class="after" data-after></div></div></div>
+    <slot />
+  </div>
+  <p class="cap">{cap}</p>
+  <noscript><p class="cap">This one needs JavaScript to run.</p></noscript>
+</section>
+<style>
+  .lab { background: var(--surface); border-radius: 18px; margin: 34px -12px 40px; overflow: hidden; scroll-margin-top: 70px; }
+  header { display: grid; grid-template-columns: 30px 1fr; gap: 13px; padding: 20px 18px 18px; } .flag { width: 30px; transition: transform 500ms var(--out); }
+  .lab:global(.solved) .flag { --fa: #6cb6f8; --fb: #3d8fdc; --fc: #2569a8; }
+  .goal { margin: 1px 0 5px; font-size: 26px; line-height: 1.08; letter-spacing: -0.02em; } .how { margin: 0; font-size: 16.5px; line-height: 1.45; }
+  .stage { position: relative; overflow: hidden; }
+  .deck { padding: 16px 18px 4px; }
+  .now { margin: 0 0 14px; min-height: 3em; font-size: 17px; line-height: 1.5; color: var(--text); }
+  .line:has(.won:not([hidden])) .now { display: none; }
+  .won { background: var(--you-s); border-radius: 12px; padding: 16px 18px; margin: 0 0 18px; color: var(--you-t); } .won p { margin: 0; font-size: 17.5px; line-height: 1.5; } .after:not(:empty) { margin-top: 12px; }
+  .won:not([hidden]) { animation: rise 420ms var(--out); } @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  .cap { padding: 0 18px 18px; margin: 12px 0 0; }
+  @media (min-width: 1000px) { .lab { margin: 44px 0 52px; } header { padding: 26px 28px 22px; grid-template-columns: 36px 1fr; gap: 16px; } .flag { width: 36px; } .goal { font-size: 34px; } .how { font-size: 17.5px; } .deck { padding: 20px 28px 4px; } .cap { padding: 0 28px 24px; } }
+  @media (prefers-reduced-motion: reduce) { .won:not([hidden]) { animation: none; } }
+</style>
+<style is:global>
+  /* Shared controls for labs */
+  .lab .keys { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .lab .keys .btn { flex: 1 1 auto; } .lab .keys .fix { flex: 0 0 auto; }
+  .lab .btn.amber { --top: var(--dns); --side: #875720; }
+  .lab input[type='range'] { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
+  .lab input[type='range']::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--pit); } .lab input[type='range']::-moz-range-track { height: 8px; border-radius: 4px; background: var(--pit); }
+  .lab input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 28px; margin-top: -11px; border-radius: 8px; border: 0; background: var(--you); box-shadow: 0 4px 0 var(--you-d); } .lab input[type='range']::-moz-range-thumb { width: 30px; height: 28px; border-radius: 8px; border: 0; background: var(--you); box-shadow: 0 4px 0 var(--you-d); }
+</style>

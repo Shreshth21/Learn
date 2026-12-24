@@ -1,13 +1,14 @@
 ---
 /** Two or three things side by side. items: [title, tone, [points]] */
 import type { Tone } from '../tones'
+import Mark from './Mark.astro'
 interface Props { items: [string, Tone, string[]][] }
 ---
-<div class="grid">{Astro.props.items.map(([t, tone, pts]) => <div class={`c s-${tone}`}><b>{t}</b><ul>{pts.map((p) => <li>{p}</li>)}</ul></div>)}</div>
+<div class:list={['grid', { three: Astro.props.items.length === 3 }]}>{Astro.props.items.map(([t, tone, pts]) => <div class={`c k-${tone}`}><p class="disp"><Mark tone={tone} size={22} />{t}</p><ul>{pts.map((p) => <li>{p}</li>)}</ul></div>)}</div>
 <style>
-  .grid { display: grid; gap: 10px; margin: 20px 0 24px; }
-  .c { border-radius: 16px; padding: 14px 16px; font-size: 16px; line-height: 1.45; }
-  b { font-weight: 700; font-size: 17px; }
-  ul { margin: 6px 0 0; padding-left: 19px; } li { margin: 0 0 5px; } li::marker { color: currentColor; }
-  @media (min-width: 640px) { .grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+  .grid { display: grid; margin: 24px 0 30px; background: var(--stage); border-radius: var(--r); padding: 4px 18px; }
+  .c { padding: 18px 0 14px; font-size: 16.5px; line-height: 1.45; } .c + .c { border-top: 1px solid var(--line); }
+  .disp { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 20px; color: var(--ct); }
+  ul { margin: 0; padding: 0; list-style: none; } li { margin: 0 0 7px; padding-left: 32px; position: relative; } li::before { content: ''; position: absolute; left: 8px; top: 0.62em; width: 6px; height: 2px; background: var(--c); }
+  @media (min-width: 640px) { .grid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 28px; padding: 6px 26px 8px; } .c + .c { border-top: 0; } .three { grid-template-columns: repeat(3, 1fr); gap: 0 22px; } .three li { padding-left: 18px; } .three li::before { left: 0; } }
 </style>

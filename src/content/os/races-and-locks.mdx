@@ -9,8 +9,12 @@ sources:
   - ['Linux manual: futex', 'https://man7.org/linux/man-pages/man7/futex.7.html']
   - ['Linux manual: semaphores', 'https://man7.org/linux/man-pages/man7/sem_overview.7.html']
   - ['Java language specification: threads and locks', 'https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html']
+  - ['Java API: Semaphore', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Semaphore.html']
   - ['Java API: AtomicInteger', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/atomic/AtomicInteger.html']
 ---
+
+import RaceLab from '../../components/labs/RaceLab.astro'
+import PermitLab from '../../components/labs/PermitLab.astro'
 
 <Walk label="Two threads losing an update" h={252}
   nodes={{ a: [56, 116, 'Thread A', 'thread', 'you'], mem: [180, 116, 'count', 'ram', 'srv'], b: [304, 116, 'Thread B', 'thread', 'dns'] }}
@@ -22,6 +26,8 @@ sources:
     { title: 'A writes 6', text: '5 + 1 = 6. Fine so far.', on: ['a', 'mem'], wires: ['a-mem'], tone: 'you', say: [[180, 64, '6', 'srv'], [56, 64, '5 + 1 = 6', 'you']] },
     { title: 'B writes 6 as well', text: 'B also worked out 5 + 1. One update has vanished, and nobody got an error.', on: ['b', 'mem'], wires: ['mem-b'], tone: 'bad', say: [[180, 64, '6', 'bad'], [304, 64, '5 + 1 = 6', 'dns']] },
   ]} />
+
+<RaceLab />
 
 This is a **race condition**: the result depends on who happens to be faster. It may work a million times in testing and fail in production.
 
@@ -84,6 +90,20 @@ Often the best fix. Data that never changes (**immutable**) can be shared freely
 ]} />
 
 Mutex or semaphore with one permit? A mutex has an **owner**: the thread that locked it must unlock it. A semaphore has none, so any thread may give back a permit. That also makes it useful for signalling between threads.
+
+If the mutex is the key to one toilet, a semaphore is the attendant in front of three. You don’t look for an empty one yourself. You ask for a permit, and if there’s none left, you’re in the queue and get called.
+
+<PermitLab />
+
+So the way to use one is always the same:
+
+```java
+permits.acquire();
+try { callSlowService(); }
+finally { permits.release(); }   // or this permit is gone
+```
+
+A connection pool works the same way, and so does its most common bug: code that borrows a connection and forgets to give it back when something fails.
 
 ## The classic: producer and consumer
 

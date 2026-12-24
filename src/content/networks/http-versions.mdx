@@ -14,6 +14,7 @@ sources:
   - ['AWS: idle timeouts and 502 errors', 'https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html']
   - ['Linux: TCP keepalive defaults', 'https://www.kernel.org/doc/html/latest/networking/ip-sysctl.html']
 ---
+import LanesLab from '../../components/labs/LanesLab.astro'
 
 <Walk label="Loading three files with each HTTP version" h={190}
   nodes={{ you: [46, 100, 'Browser', 'laptop', 'you'], srv: [314, 100, 'Server', 'server', 'srv'] }}
@@ -25,6 +26,8 @@ sources:
     { title: 'HTTP/2’s weak spot', text: 'Lose one packet and TCP holds back everything after it, for all the files, until it’s resent.', on: ['you', 'srv'], wires: ['you-srv'], off: ['you-srv'], tone: 'srv', say: [[112, 54, 'A lost', 'bad'], [180, 54, 'B waits', 'mid'], [248, 54, 'C waits', 'mid']] },
     { title: 'HTTP/3: separate lanes', text: 'It runs on QUIC, which knows the files are separate. If a piece of A is lost, only A waits.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[112, 54, 'A waits', 'mid'], [180, 54, 'B fine', 'you'], [248, 54, 'C fine', 'dns']] },
   ]} />
+
+<LanesLab />
 
 All three versions share the same methods, headers and status codes. Your code rarely has to care which one is in use.
 

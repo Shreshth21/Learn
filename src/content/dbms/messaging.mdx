@@ -1,0 +1,242 @@
+---
+n: 15
+title: Queues and events
+short: Kafka, order, duplicates, dead letters, the outbox
+part: Beyond one machine
+minutes: 40
+intro: An order comes in. Someone has to send a mail, reduce the stock and tell the warehouse. If the order waits for all of them, one slow part stops the shop. So you write a message and move on. That solves one problem and brings three new ones, and this lesson is about those.
+sources:
+  - ['Kafka: introduction', 'https://kafka.apache.org/43/getting-started/introduction/']
+  - ['Kafka: design, with delivery guarantees', 'https://kafka.apache.org/43/design/design/']
+  - ['Kafka: producer settings', 'https://kafka.apache.org/43/configuration/producer-configs/']
+  - ['Kafka: consumer settings', 'https://kafka.apache.org/43/configuration/consumer-configs/']
+  - ['Kafka: adding partitions, checking lag', 'https://kafka.apache.org/43/operations/basic-kafka-operations/']
+  - ['Kafka: what’s new, with share groups', 'https://kafka.apache.org/43/getting-started/upgrade/']
+  - ['RabbitMQ: confirming messages', 'https://www.rabbitmq.com/docs/confirms']
+  - ['RabbitMQ: dead letters', 'https://www.rabbitmq.com/docs/dlx']
+  - ['Pattern: transactional outbox', 'https://microservices.io/patterns/data/transactional-outbox.html']
+  - ['Pattern: idempotent consumer', 'https://microservices.io/patterns/communication-style/idempotent-consumer.html']
+  - ['Debezium: outbox event router', 'https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html']
+  - ['Spring Kafka: when a message fails', 'https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html']
+  - ['Spring Kafka: saving the position', 'https://docs.spring.io/spring-kafka/reference/kafka/receiving-messages/message-listener-container.html']
+---
+import AgainLab from '../../components/labs/AgainLab.astro'
+
+<Walk label="An order is passed on with a message" h={252}
+  nodes={{ shop: [50, 128, 'Shop', 'app', 'you'], log: [178, 128, 'Kafka', 'disk', 'srv'], mail: [312, 60, 'Mail', 'server', 'dns'], stock: [312, 196, 'Stock', 'server', 'dns'] }}
+  wires={['shop-log', 'log-mail', 'log-stock']}
+  steps={[
+    { title: 'Write it down and move on', text: 'The shop writes “order 981 was placed”. It doesn’t know who will read that, and it doesn’t wait. The customer sees “thank you” at once.', on: ['shop', 'log'], wires: ['shop-log'], tone: 'you', say: [[114, 56, 'order 981 placed', 'you']] },
+    { title: 'Each reader at its own speed', text: 'Mail and stock both read the message. Neither knows about the other. A third one can join next year without changing the shop.', on: ['log', 'mail', 'stock'], wires: ['log-mail', 'log-stock'], tone: 'srv', say: [[196, 40, '981', 'srv'], [196, 216, '981', 'srv']] },
+    { title: 'Mail is down for an hour', text: 'Nobody notices. The messages stay where they are. Stock carries on.', on: ['log', 'stock'], wires: ['log-stock'], off: ['log-mail'], tone: 'srv', say: [[196, 40, 'waiting: 981, 982, 983', 'dns']] },
+    { title: 'It’s back, and catches up', text: 'Mail remembers how far it had read, and goes on from there. Late, but nothing is lost.', on: ['log', 'mail'], wires: ['log-mail'], tone: 'dns', say: [[196, 40, '981, 982, 983', 'dns']] },
+    { title: 'The catch', text: 'Mail sent the letter for 983, but crashed before saying “done”. After the restart it gets 983 again. And the customer gets a second mail.', on: ['log', 'mail'], wires: ['log-mail'], tone: 'bad', say: [[196, 40, '983 again', 'bad']] },
+  ]} />
+
+<AgainLab />
+
+## When a message is the right thing
+
+<Grid items={[
+  ['Ask and wait', 'you', ['You need the answer to go on', '“Is this seat free?”', 'An ordinary HTTP or gRPC call']],
+  ['Leave a message', 'srv', ['The work can happen a little later', '“Send the mail”, “tell the warehouse”', 'The sender doesn’t care who does it']],
+]} />
+
+You gain three things: the parts can fail separately, a rush gets spread out, and new readers don’t need changes in the sender. You pay with one more system to run, and with answers that come **later**. Right after the order, the stock figure is still the old one. Your pages have to live with that.
+
+## Two kinds: a queue and a log
+
+They look the same from far away. The difference is what happens after reading.
+
+<Grid items={[
+  ['Queue', 'dns', ['RabbitMQ, Amazon SQS', 'A message goes to one worker, and is gone when it’s done', 'Good for jobs: resize this image']],
+  ['Log', 'srv', ['Kafka', 'Messages stay for a set time, 7 days by default', 'Each group of readers keeps its own place', 'Good for facts: this order was placed']],
+]} />
+
+With a log, you can go back. Found a bug in Tuesday’s numbers? Fix it, set the position back to Tuesday, and read again.
+
+The line is getting thinner. Since version 4.2, Kafka has **share groups**, which hand out single messages to workers, as a queue does.
+
+## Kafka in five words
+
+<Hops items={[
+  ['Topic', 'A named list of messages, such as “orders”.', 'srv'],
+  ['Partition', 'A topic is split into several parts, and each part is one long file. Messages are only ever added at the end.', 'srv'],
+  ['Key', 'Decides the part. All messages with the same key go to the same one.', 'lock'],
+  ['Consumer group', 'Readers who share the work. Each part is read by exactly one of them.', 'dns'],
+  ['Offset', 'A bookmark. How far this group has read in this part.', 'you'],
+]} />
+
+### How many partitions?
+
+As many as you want workers at the same time. With 6 partitions, a 7th worker in the group has nothing to do.
+
+Say 500 messages arrive per second, and one takes 50 ms. One worker does 20 a second, so you need 25 workers, and therefore **25 partitions**. Take a few more than you need now, because changing the number later has a price, as you’ll see next.
+
+### Order
+
+Kafka keeps the order **within one partition**, and nowhere else. So put things that must stay in order under the same key. For orders, that’s the order’s id:
+
+<Term lines={[
+  ['srv', 'part 0:  981 placed   981 paid'],
+  ['srv', 'part 1:  982 placed   984 placed'],
+  ['srv', 'part 2:  983 placed   983 paid'],
+]} cap="Each order’s story is in the right order. Nobody knows whether 982 or 983 was placed first, and usually nobody cares." />
+
+Two traps. A key that’s used far more than others, such as one huge customer, fills one part while the rest are idle. And if you add partitions later, the same key may land in a **different** part from then on. For a while, an order’s old and new messages sit in two places, and their order is no longer certain.
+
+## Every message may come twice
+
+This is the part to remember. When should a worker move its bookmark?
+
+<Hops items={[
+  ['First the bookmark, then the work', 'If it crashes in between, the message is lost. This is called at most once.', 'bad'],
+  ['First the work, then the bookmark', 'If it crashes in between, the work is done again. This is called at least once.', 'dns'],
+]} />
+
+Losing an order is worse than seeing it twice, so nearly everybody takes the second. Then duplicates aren’t a rare accident. They come with every crash and every release.
+
+What about “exactly once”? Kafka can do it as long as everything stays **inside Kafka**: read from one topic, write to another. As soon as you send a mail or charge a card, it can’t help. Its own docs tell you to read the fine print.
+
+### Making twice harmless
+
+So the worker has to be able to take the same message twice. The word is **idempotent**, and there are three ways:
+
+<Hops items={[
+  ['Write it so that twice is the same', '“Set the status to paid” can run ten times. “Add 100” can’t.', 'srv'],
+  ['Remember what you’ve done', 'Keep the ids of finished messages in a table, and save them in the same transaction as the work.', 'srv'],
+  ['Pass a key on', 'If the work is a call to another service, send the message id as its idempotency key.', 'lock'],
+]} />
+
+```java
+@KafkaListener(topics = "orders", groupId = "stock")
+@Transactional
+public void on(OrderPlaced event) {
+    int fresh = jdbc.sql("INSERT INTO done_messages (id) VALUES (:id) ON CONFLICT DO NOTHING")
+                    .param("id", event.id()).update();
+    if (fresh == 0) return;                       // seen before
+    stock.reduce(event.productId(), event.count());
+}
+```
+
+If the transaction fails, both disappear, and the next try starts clean.
+
+## Saving and sending together
+
+Now the sending side, and a bug you’ll find in many code bases:
+
+```java
+@Transactional
+public void place(Order order) {
+    orders.save(order);
+    kafka.send("orders", new OrderPlaced(order));   // spot the problem
+}
+```
+
+The database and Kafka don’t share a transaction. If the commit fails after the send, there’s a message about an order that **doesn’t exist**. If you send after the commit and crash in between, there’s an order **nobody hears of**. Turning the lines around doesn’t help. One of the two is always possible.
+
+The way out is the **outbox**. Don’t send. Write the message into a table, in the same transaction:
+
+<Seq actors={[['Shop', 'you'], ['Database', 'srv'], ['Relay', 'dns'], ['Kafka', 'mid']]} msgs={[
+  [0, 1, 'Save order + message', 'One transaction: both or nothing', 'you'],
+  [2, 1, 'Anything new?', '', 'dns'],
+  [2, 3, 'Send it', '', 'dns'],
+  [2, 1, 'Mark as sent', '', 'dns'],
+]} cap="If the relay crashes before the last step, it sends the message again. That’s at least once, and your readers can handle it by now." />
+
+The relay can be a small job that looks into the table every second. Or a tool such as **Debezium**, which reads the changes from the database’s own log.
+
+## One bad message
+
+A message arrives that your code can’t handle. Perhaps a field is missing. You try again, and it fails again. In Kafka you can’t just step over it: the bookmark stays, and **everything behind it waits**.
+
+<Hops items={[
+  ['Try a few times', 'With pauses. Perhaps the database was only gone for a moment.', 'dns'],
+  ['Then put it aside', 'Into a second topic, the dead letter topic, together with the error.', 'bad'],
+  ['Carry on with the next one', 'The rest of the line isn’t stuck any more.', 'srv'],
+  ['Look at it', 'Set an alarm on that topic. Fix the cause, then play the message again.', 'you'],
+]} />
+
+Watch out in Spring Kafka. By default it tries ten times, writes a line to the log, and **goes on**. The message is gone, unless you read the log. Ask for the dead letter topic yourself:
+
+```java
+@Bean
+DefaultErrorHandler onError(KafkaTemplate<Object, Object> template) {
+    return new DefaultErrorHandler(
+        new DeadLetterPublishingRecoverer(template),   // goes to orders-dlt
+        new FixedBackOff(1000L, 3L));                  // 3 more tries, 1 s apart
+}
+```
+
+If you put a message aside, the later ones for the same order overtake it. If the order matters, set those aside too.
+
+## Falling behind
+
+**Lag** is how many messages are waiting. It’s the one number to watch, and what counts is the direction:
+
+<Bars unit="waiting" rows={[
+  ['After a minute', [['', 12000, 'dns']]],
+  ['After 10 minutes', [['', 120000, 'dns']]],
+  ['After an hour', [['720,000', 720000, 'bad']]],
+]} cap="1,000 messages arrive per second, and the workers manage 800. It’s only 200 short, but it never catches up." />
+
+If the lag is high but shrinking, all is well: it’s a rush being worked off. If it keeps growing, add workers up to the number of partitions, or make the work quicker.
+
+One special case looks like a mystery. If a worker takes too long over one batch, more than 5 minutes by default, Kafka thinks it’s dead and gives its part to another. That one starts the same batch and takes too long as well. The lag grows, everyone is busy, and nothing gets finished. Make the batches smaller with `max.poll.records`, which is 500 if you don’t change it.
+
+## Not losing anything
+
+| Setting | Value | Why |
+|---|---|---|
+| Copies of each part | 3 | A broker may fail |
+| `acks` | `all`, the default | “Sent” means that the copies have it |
+| `min.insync.replicas` | 2, the default is 1 | With 1, “all copies” can mean just one |
+| `enable.idempotence` | `true`, the default | The sender’s own retries make no duplicates |
+
+These go together. With all four, one broker can burn down, and no confirmed message is lost.
+
+<Note>
+**Do you need Kafka?** For a few jobs a second, a table in your own database is enough. Workers fetch jobs with `SELECT … FOR UPDATE SKIP LOCKED`, so that no two take the same one. Then the job and your data share a transaction, and there’s one thing less to run.
+</Note>
+
+## See it yourself
+
+```
+# Kafka on your machine
+docker run -d --name kafka -p 9092:9092 apache/kafka:4.3.2
+docker exec -it kafka bash
+cd /opt/kafka/bin
+
+./kafka-topics.sh --bootstrap-server localhost:9092 --create --topic orders --partitions 3
+./kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders \
+  --reader-property parse.key=true --reader-property key.separator=:
+# type 981:placed and 981:paid, then Ctrl+C
+
+./kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders \
+  --group mail --from-beginning
+# how far is each group, and what's waiting?
+./kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group mail
+```
+
+Start a second consumer in the same group and see how the parts are shared out. Then start one with another group name. It gets everything again.
+
+## Say it in an interview
+
+<Say>
+“I use messages when the caller doesn’t need the result right away. A queue hands each job to one worker and forgets it. Kafka keeps a log, and each consumer group has its own offset, so several services can read the same events and go back.
+
+Order is only guaranteed within a partition, so I use the order id as the key. The number of partitions limits how many consumers can work in parallel.
+
+Delivery is at least once, so my consumers are idempotent: I store the message id in the same transaction as the work. On the sending side I use an outbox table, because the database and Kafka can’t commit together.
+
+Messages that keep failing go to a dead letter topic with an alarm, and I watch the consumer lag.”
+</Say>
+
+## Check yourself
+
+<Q q="A topic has 4 partitions and your group has 6 consumers. How many are working?">Four. Each partition goes to one consumer in the group, and the other two wait.</Q>
+<Q q="A customer got the same mail twice. Is Kafka broken?">No. The worker sent the mail and stopped before it could save its offset. Delivery is at least once, so the worker must notice what it has already done.</Q>
+<Q q="Why not call kafka.send() inside the database transaction?">They don’t commit together. If the commit fails after the send, there’s a message about something that never happened. Write the message to an outbox table.</Q>
+<Q q="“Paid” arrives before “placed” for the same order. What’s wrong?">They went to different partitions. Either the order id wasn’t the key, or somebody added partitions in between.</Q>
+<Q q="One partition’s lag grows, and the others are at zero. What could it be?">A message that always fails and blocks the ones behind it, or a key that gets far more messages than the others.</Q>
+<Q q="Adding 100 to a balance, or setting it to 600: which one survives a duplicate?">Setting it. Adding runs twice and gives 100 too much. With adding, you need to remember which messages are done.</Q>

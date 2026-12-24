@@ -1,0 +1,12 @@
+---
+/** Lab for os/scheduling. Rules in src/labs/turns.ts, picture in src/labs/turns.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/turns.ui'
+---
+<Play name="turns" lesson="os/scheduling" ui={ui}
+  how="Three jobs need 24, 3 and 3 ms. In the order A, B, C the average wait is 17 ms. Find a better order."
+  cap="Waiting time is the time in the queue. Switching costs nothing here. A real scheduler doesn’t know beforehand how long a job will take." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('turns', () => import('../../labs/turns.ui'))
+</script>

@@ -1,0 +1,12 @@
+---
+/** Lab for networks/observability. Rules in src/labs/burn.ts, picture in src/labs/burn.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/burn.ui'
+---
+<Play name="burn" lesson="networks/observability" ui={ui}
+  how="You promise 99.9% over 30 days, so 0.1% may fail. That’s your budget. An alarm watches how fast it goes."
+  cap="The three alarms are the ones from Google’s book on running services. It adds a second, shorter window to each, so that they stop ringing sooner." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('burn', () => import('../../labs/burn.ui'))
+</script>

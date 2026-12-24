@@ -1,0 +1,12 @@
+---
+/** Lab for ai/ai-in-production. Rules in src/labs/bill.ts, picture in src/labs/bill.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/bill.ui'
+---
+<Play name="bill" lesson="ai/ai-in-production" ui={ui}
+  how="The example from this lesson: 100,000 requests a day at $1 per million tokens in and $5 out."
+  cap="The prices are invented, and so is the tenth that a cached token costs here. Look up your provider’s." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('bill', () => import('../../labs/bill.ui'))
+</script>

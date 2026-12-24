@@ -1,0 +1,30 @@
+/*
+ * Face classes carry no .iso prefix on purpose: icons are cloned with <use>, and rules can't see past the clone's root.
+ * The three shades of every model. A tone class recolours everything inside it. */
+.iso { --fa: #565a61; --fb: #3a3d42; --fc: #292b2f; --edge: rgb(255 255 255 / 0.1); overflow: visible; }
+.ia { fill: var(--fa); stroke: var(--edge); stroke-width: 0.8; } .ib { fill: var(--fb); } .ic { fill: var(--fc); }
+.floor { --fa: #2f3135; --fb: #222427; --fc: #1a1c1e; --edge: rgb(255 255 255 / 0.07); }
+.light { --fa: #7b8089; --fb: #54585f; --fc: #3a3d43; }
+.warm { --fa: #77736d; --fb: #5a5752; --fc: #403e3b; }
+.iso .you, .iso.you { --fa: #6cb6f8; --fb: #3d8fdc; --fc: #2569a8; --edge: rgb(255 255 255 / 0.25); }
+.iso .dns, .iso.dns { --fa: #e6a758; --fb: #bd7d31; --fc: #875720; --edge: rgb(255 255 255 / 0.22); }
+.iso .srv, .iso.srv { --fa: #63c899; --fb: #399b6d; --fc: #256c4b; --edge: rgb(255 255 255 / 0.22); }
+.iso .lock, .iso.lock { --fa: #c49bdc; --fb: #946ab0; --fc: #684a7e; --edge: rgb(255 255 255 / 0.22); }
+.iso .bad, .iso.bad { --fa: #f58078; --fb: #cb4c44; --fc: #8f332d; --edge: rgb(255 255 255 / 0.22); }
+.dark { fill: #131416; } .ln { fill: #a7a9ad; } .ln2 { fill: #6f7278; } .ln3 { fill: #2b2d31; } .pane { fill: #1f2124; }
+.drawer { fill: #42454b; } .lit { fill: var(--you); } .ink { fill: none; stroke: #10151b; stroke-width: 0.17; stroke-linecap: round; stroke-linejoin: round; } rect.ink { fill: #1d1524; stroke: none; }
+.ink2 { fill: rgb(12 16 22 / 0.55); } .shk { fill: none; stroke: #1d1524; stroke-width: 0.15; }
+.it { font-family: var(--display); font-weight: 700; text-anchor: middle; fill: #eceae6; } .inkt { fill: rgb(12 16 22 / 0.8); } .dnst { fill: #f0b670; }
+.mast { fill: none; stroke: #8a8d93; stroke-width: 3; stroke-linecap: round; } .wave { fill: none; stroke: #8a8d93; stroke-width: 1.8; stroke-linecap: round; }
+.led { fill: #56595f; } .blade { fill: #5d6067; } .w { fill: #26282c; }
+.ladder { fill: none; stroke: #d18f3f; stroke-width: 2.4; stroke-linecap: round; }
+.wallL { fill: #2c2e32; } .wallR { fill: #383a3f; }
+.hand { fill: none; stroke: #5a5752; stroke-width: 3.4; } .steam { fill: none; stroke: #8a8d93; stroke-width: 1.6; stroke-linecap: round; opacity: 0.5; }
+.iso .stud { --fa: #46494f; --fb: #303237; --fc: #232529; } .iso .stud.done { --fa: #6cb6f8; --fb: #3d8fdc; --fc: #2569a8; }
+.fibre { fill: none; stroke: #6f7278; stroke-width: 0.9; } .w.on { fill: #63c899; }
+.iso .stp { --fa: #7b8089; --fb: #4b4e55; --fc: #303237; } .iso .stp.done { --fa: #6cb6f8; --fb: #3d8fdc; --fc: #2569a8; --edge: rgb(255 255 255 / 0.25); }
+.ghost path { fill: none; stroke: #6f7278; stroke-width: 1.1; stroke-dasharray: 3 3; }
+/* Diagram parts keep some neutral pieces whatever their tone. */
+.n { --fa: #7b8089; --fb: #54585f; --fc: #3a3d43; --edge: rgb(255 255 255 / 0.12); } .pad { --fa: #303237; --fb: #212326; --fc: #17181a; --edge: rgb(255 255 255 / 0.08); }
+.fa { fill: var(--fa); } .fb { fill: var(--fb); } .fc { fill: var(--fc); } .ring { fill: none; stroke: var(--fa); stroke-linecap: round; } .ringd { fill: none; stroke: var(--fc); stroke-linecap: round; }
+.lin { fill: none; stroke: #131416; stroke-linecap: round; stroke-linejoin: round; }

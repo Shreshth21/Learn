@@ -9,8 +9,10 @@ sources:
   - ['PostgreSQL: transaction isolation', 'https://www.postgresql.org/docs/current/transaction-iso.html']
   - ['MySQL: InnoDB isolation levels', 'https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html']
   - ['Berenson et al.: A Critique of ANSI SQL Isolation Levels (1995)', 'https://arxiv.org/abs/cs/0701157']
+  - ['Bernstein, Hadzilacos, Goodman: Concurrency Control and Recovery in Database Systems (1987)', 'https://www.microsoft.com/en-us/research/people/philbe/book/']
   - ['PostgreSQL wiki: serializable examples', 'https://wiki.postgresql.org/wiki/SSI']
 ---
+import SeatLab from '../../components/labs/SeatLab.astro'
 
 <Walk label="A lost update" h={250}
   nodes={{ a: [56, 120, 'Asha', 'laptop', 'you'], db: [180, 120, 'Balance', 'db', 'srv'], b: [304, 120, 'Ravi', 'laptop', 'dns'] }}
@@ -46,6 +48,8 @@ You read the same **row** twice and get different values, because someone change
   ['dns', 'B: SELECT bal WHERE id = 1   → 50'],
 ]} />
 
+<SeatLab />
+
 ### Phantom read
 
 You run the same **search** twice, and new rows have appeared.
@@ -62,7 +66,7 @@ The case from the top: two transactions read, calculate and write, and one chang
 
 ### Write skew
 
-The tricky one, and a great topic for an interview. Rule: at least one doctor must be on call.
+The tricky one. Rule: at least one doctor must be on call.
 
 <Walk label="Write skew with two doctors" h={250}
   nodes={{ a: [60, 120, 'Asha', 'phone', 'you'], db: [180, 120, 'On call', 'table', 'srv'], b: [300, 120, 'Ravi', 'phone', 'dns'] }}
@@ -148,6 +152,29 @@ Two operations **conflict** if they come from different transactions, touch the 
   ['bad', 'A circle, so not serializable'],
 ]} cap="It’s the lost update again. No circle means that the schedule is conflict serializable." />
 
+### More theory: what if the first one fails?
+
+A schedule can be serializable and still go wrong, because a transaction may roll back. The dangerous case starts with a dirty read:
+
+<Term lines={[
+  'balance: 100',
+  ['you', 'A writes 50'],
+  ['dns', '              B reads 50'],
+  ['dns', '              B writes 50 − 20 = 30'],
+  ['dns', '              B: COMMIT'],
+  ['bad', 'A: ROLLBACK'],
+]} cap="B’s 30 is built on a 50 that never existed. But B has committed, and a commit can’t be taken back. This schedule is irrecoverable." />
+
+Three rules prevent this, each stricter than the one before:
+
+| Schedule | The rule | What’s left |
+|---|---|---|
+| Recoverable | If B read A’s value, B commits after A | If A fails, B must roll back too, and so must everyone who read from B. That’s a **cascading rollback** |
+| Cascadeless | B only reads committed values | A’s failure stays with A. But B can still overwrite a value A hasn’t committed |
+| Strict | B doesn’t read or overwrite it until A has ended | Undoing A is easy: put the old value back |
+
+PostgreSQL never shows you uncommitted values, and a second writer waits until the first has ended. So you won’t see a cascade there. The next lesson shows how locks can give the same promise.
+
 ## See it yourself
 
 Open two psql windows, and use the `acc` table from the last lesson:
@@ -185,4 +212,5 @@ PostgreSQL defaults to read committed and MySQL’s InnoDB to repeatable read. I
 <Q q="Two transactions read stock = 1, and both sell the last item. Which problem is this, and what’s the simplest fix?">A lost update. UPDATE … SET stock = stock − 1 WHERE id = ? AND stock > 0, and check that one row was changed.</Q>
 <Q q="Why doesn’t snapshot isolation prevent write skew?">It only notices when two transactions change the same row. In write skew, they change different rows.</Q>
 <Q q="What must your code do if you use SERIALIZABLE in PostgreSQL?">Catch error 40001 and run the whole transaction again, from the first read.</Q>
+<Q q="B has read a value that A hasn’t committed yet. Why must B not commit first?">If A then rolls back, B has saved something based on a value that never existed, and a commit can’t be undone. If B waits, it can still roll back together with A.</Q>
 <Q q="When do you choose optimistic locking?">If conflicts are rare, or if a user thinks for minutes between reading and saving, when holding a lock would be impossible.</Q>

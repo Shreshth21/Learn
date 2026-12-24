@@ -1,0 +1,12 @@
+---
+/** Lab for networks/type-a-url. Rules in src/labs/visit.ts, picture in src/labs/visit.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/visit.ui'
+---
+<Play name="visit" lesson="networks/type-a-url" ui={ui}
+  how="A round trip is one message there and one back. Move the server, and change what your browser already has. Find the only way to beat the white line."
+  cap="The DNS lookup goes to a resolver near you and takes 40 ms here. Building the page takes 60 ms. Real lookups and servers vary, and HTTP/3 does the TCP and TLS steps in one trip." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('visit', () => import('../../labs/visit.ui'))
+</script>

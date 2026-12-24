@@ -1,0 +1,12 @@
+---
+/** Lab for os/threads. Rules in src/labs/pool.ts, picture in src/labs/pool.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/pool.ui'
+---
+<Play name="pool" lesson="os/threads" ui={ui}
+  how="Four cores. Each request computes for 10 ms and waits 90 ms for the database. Set the size of the pool."
+  cap="Averages, with a steady stream of requests and no cost for switching threads. The database can take any number of calls here. A real one can’t." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('pool', () => import('../../labs/pool.ui'))
+</script>

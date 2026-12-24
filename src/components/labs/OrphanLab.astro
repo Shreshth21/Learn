@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/tables-and-keys. Rules in src/labs/orphan.ts, picture in src/labs/orphan.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/orphan.ui'
+---
+<Play name="orphan" lesson="dbms/tables-and-keys" ui={ui}
+  how="Two tables with an arrow between them. The database checks the arrow. You can switch that off."
+  cap="The error texts are PostgreSQL’s. By default, a foreign key also stops you from deleting a customer who still has orders." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('orphan', () => import('../../labs/orphan.ui'))
+</script>

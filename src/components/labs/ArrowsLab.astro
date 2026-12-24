@@ -1,0 +1,12 @@
+---
+/** Lab for ai/embeddings. Rules in src/labs/arrows.ts, picture in src/labs/arrows.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/arrows.ui'
+---
+<Play name="arrows" lesson="ai/embeddings" ui={ui}
+  how="Two texts, each with only two numbers, so you can draw them as arrows. Move the green one and watch both ways to compare them."
+  cap="Real embeddings have hundreds of numbers or more. The sum is the same, only longer." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('arrows', () => import('../../labs/arrows.ui'))
+</script>

@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/sql-queries. Rules in src/labs/fanout.ts, picture in src/labs/fanout.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/fanout.ui'
+---
+<Play name="fanout" lesson="dbms/sql-queries" ui={ui}
+  how="A simple report: what are all orders worth? Join more tables and watch the rows that get added up."
+  cap="The same small tables as in this lesson. Order 1 has two items, and order 4 has no customer." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('fanout', () => import('../../labs/fanout.ui'))
+</script>

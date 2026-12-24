@@ -1,0 +1,12 @@
+---
+/** Lab for networks/api-design. Rules in src/labs/paging.ts, picture in src/labs/paging.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/paging.ui'
+---
+<Play name="paging" lesson="networks/api-design" ui={ui}
+  how="A list of orders, three per page, newest first. The list keeps changing while someone reads it."
+  cap="The cursor here is just the order number. A real one often holds a time and an id." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('paging', () => import('../../labs/paging.ui'))
+</script>

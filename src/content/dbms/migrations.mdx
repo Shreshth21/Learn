@@ -1,0 +1,223 @@
+---
+n: 16
+title: Changing a live database
+short: Expand and contract, locks, backfills, Flyway
+part: Tables and design
+minutes: 30
+intro: Nearly every feature needs a new column or table. On your laptop that takes a second. On a live table with ten million rows, the same line can stop the whole site. This lesson shows which changes are safe, and how to split up the ones that aren’t.
+sources:
+  - ['PostgreSQL: ALTER TABLE', 'https://www.postgresql.org/docs/current/sql-altertable.html']
+  - ['PostgreSQL: building an index without blocking', 'https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY']
+  - ['PostgreSQL: which locks get in each other’s way', 'https://www.postgresql.org/docs/current/explicit-locking.html']
+  - ['PostgreSQL: lock_timeout', 'https://www.postgresql.org/docs/current/runtime-config-client.html']
+  - ['Martin Fowler: parallel change', 'https://martinfowler.com/bliki/ParallelChange.html']
+  - ['GitLab: avoiding downtime in migrations', 'https://docs.gitlab.com/development/database/avoiding_downtime_in_migrations/']
+  - ['GitLab: the lock queue', 'https://docs.gitlab.com/development/migration_style_guide/']
+  - ['Flyway: versioned migrations', 'https://documentation.red-gate.com/flyway/flyway-concepts/migrations/versioned-migrations']
+  - ['Flyway: the history table', 'https://documentation.red-gate.com/flyway/flyway-concepts/migrations/flyway-schema-history-table']
+  - ['Flyway: transactions', 'https://documentation.red-gate.com/flyway/flyway-concepts/migrations/migration-transaction-handling']
+  - ['Spring Boot: setting up the database', 'https://docs.spring.io/spring-boot/how-to/data-initialization.html']
+---
+import RenameLab from '../../components/labs/RenameLab.astro'
+
+<Walk label="Renaming a column while old and new code both run" h={248}
+  nodes={{ old: [50, 62, 'Old version', 'app', 'dns'], neu: [50, 194, 'New version', 'app', 'you'], db: [300, 128, 'customers', 'table', 'srv'] }}
+  wires={['old-db', 'neu-db']}
+  steps={[
+    { title: 'You want a better name', text: 'The column is called “phone”. It should be “mobile”. Just rename it? The old version still asks for “phone”, and would crash at once.', on: ['old', 'db'], wires: ['old-db'], tone: 'dns', say: [[178, 40, 'phone', 'dns']] },
+    { title: 'Add the new one', text: 'So first you only add. Now both columns exist. The old version doesn’t notice.', on: ['db', 'old'], wires: ['old-db'], tone: 'dns', say: [[178, 40, 'phone', 'dns'], [178, 212, '+ mobile, empty', 'srv']] },
+    { title: 'Write to both', text: 'The new version rolls out, one server after another. It writes both columns and still reads the old one. Both versions work.', on: ['old', 'neu', 'db'], wires: ['old-db', 'neu-db'], tone: 'you', say: [[178, 40, 'phone', 'dns'], [178, 212, 'phone and mobile', 'you']] },
+    { title: 'Fill in the old rows', text: 'In small steps, copy “phone” into “mobile” wherever it’s missing. Then a release that reads “mobile”.', on: ['neu', 'db'], wires: ['neu-db'], tone: 'you', say: [[178, 212, 'reads mobile', 'you']] },
+    { title: 'Remove the old one', text: 'Nobody uses “phone” any more. Only now does it go. That took a few releases, and no customer saw an error.', on: ['neu', 'db'], wires: ['neu-db'], tone: 'srv', say: [[178, 40, 'phone is gone', 'mid'], [178, 212, 'mobile', 'you']] },
+  ]} />
+
+<RenameLab />
+
+## Two versions at the same time
+
+During a release, old and new code run **side by side**, for minutes or for hours. The table is shared by both. And if the release goes wrong, you go back to the old code, but the table stays as it is.
+
+That gives you one rule for everything in this lesson: **each change to the database must work with the code from before and the code from after.**
+
+<Grid items={[
+  ['Fits both', 'srv', ['A new table', 'A new column that may be empty', 'A new index']],
+  ['Breaks the old code', 'bad', ['Renaming or removing a column', 'A new column that must be filled, without a default', 'A stricter rule than the old code keeps to']],
+]} />
+
+## Expand, move, contract
+
+The five steps in the picture have a name: **expand and contract**. Every change that breaks something can be cut into harmless ones:
+
+<Hops items={[
+  ['Expand', 'Add the new thing next to the old one.', 'srv'],
+  ['Move', 'Write both, copy the old data, then read the new one. Each in its own release.', 'dns'],
+  ['Contract', 'When nobody uses the old thing any more, take it away.', 'bad'],
+]} />
+
+After each step, you can stop, or go one step back. Only the last one is final, so leave a few days before it. GitLab spreads the removal of a single column over three releases.
+
+It’s a bit of work. For an internal tool that may be down for a minute at night, just rename the column.
+
+## The change that stops everything
+
+Here’s a surprise. This line does almost nothing, and is done in milliseconds:
+
+```sql
+ALTER TABLE orders ADD COLUMN note text;
+```
+
+And still it can take your site down. `ALTER TABLE` needs the strongest lock there is, for just a moment. If someone is running a long report on that table, it must wait. And everybody who comes later waits **behind it**:
+
+<Seq actors={[['Report', 'mid'], ['orders', 'srv'], ['ALTER', 'dns'], ['Customers', 'you']]} msgs={[
+  [0, 1, 'SELECT …', 'Runs for ten minutes', 'mid'],
+  [2, 1, 'I need it alone', 'Waits for the report', 'dns'],
+  [3, 1, 'SELECT …', 'Waits behind ALTER', 'bad'],
+  [3, 1, 'SELECT …', 'Waits as well', 'bad'],
+  { bar: 'Ten minutes in which nobody can read an order', tone: 'bad' },
+]} cap="The report and the customers would get along fine. It’s the waiting ALTER between them that blocks the line." />
+
+The cure is one more line. Give up quickly, and try again later:
+
+```sql
+SET lock_timeout = '2s';
+ALTER TABLE orders ADD COLUMN note text;
+-- fails after 2 seconds if it can't get the lock. Run it again in a minute
+```
+
+## What’s quick and what isn’t
+
+Once it has the lock, how long does it hold it? That’s the second question. In PostgreSQL:
+
+| Change | What happens | Big table |
+|---|---|---|
+| Add a column, empty or with a fixed default | Only a note in the catalogue | Fine |
+| Add a column with a default that differs per row, such as a random id | Every row is rewritten | Blocks for long |
+| Change `int` to `bigint` | Every row is rewritten | Blocks for long |
+| `SET NOT NULL` | Every row is checked | Blocks while it reads |
+| Add a foreign key | Every row is checked | Blocks writing |
+| Create an index | The whole table is read | Blocks writing |
+| Remove a column | Only a note in the catalogue | Fine, if nobody uses it |
+
+For the slow ones, there’s often a gentle way:
+
+**An index**, without stopping anyone:
+
+```sql
+CREATE INDEX CONCURRENTLY idx_orders_city ON orders (city);
+```
+
+It takes longer and can’t run inside a transaction. If it fails, it leaves an `INVALID` index behind that’s never used for reading but still costs you on each write. Drop it and start again.
+
+**A rule**, in two steps. First it counts for new rows only, then you check the old ones without blocking:
+
+```sql
+ALTER TABLE orders ADD CONSTRAINT total_known
+  CHECK (total IS NOT NULL) NOT VALID;            -- quick
+ALTER TABLE orders VALIDATE CONSTRAINT total_known; -- slow, but blocks nobody
+```
+
+**A new type**, such as `int` to `bigint`, is expand and contract again: a new column, write both, copy, switch. Do it long before the ids run out. `int` ends at 2,147,483,647.
+
+## Copying old data
+
+Filling a new column is called a **backfill**. The obvious way is one line:
+
+```sql
+UPDATE customers SET mobile = phone;   -- please don't
+```
+
+On ten million rows that’s one huge transaction. It locks every row it has touched until the end. It leaves an old copy of each row behind, which you know from [MVCC](/dbms/locks-and-mvcc). And if it fails after an hour, you start from zero.
+
+Better in small bites, each its own transaction:
+
+```sql
+UPDATE customers SET mobile = phone
+WHERE id > :last AND id <= :last + 5000
+  AND mobile IS NULL;
+```
+
+<Bars unit="rows locked at a time" rows={[
+  ['All at once', [['10,000,000', 10000000, 'bad']]],
+  ['In bites', [['', 5000, 'srv']]],
+]} cap="2,000 small steps. Rest a moment between them, and watch the delay of your replicas." />
+
+The `mobile IS NULL` makes it safe to stop and start again. It also doesn’t overwrite what the new code has already written. The new code must write both columns **before** you start. Otherwise rows that change behind your back are missed.
+
+## Keeping track: Flyway
+
+Nobody should type these lines by hand on the live database. They belong in the repository, next to the code, as numbered files:
+
+<Term lines={[
+  'db/migration/',
+  ['srv', '  V41__create_orders.sql'],
+  ['srv', '  V42__add_mobile_to_customers.sql'],
+  ['dns', '  V43__index_orders_city.sql   ← new'],
+  '---',
+  'flyway_schema_history',
+  '  41  create orders              ok',
+  '  42  add mobile to customers    ok',
+]} cap="Flyway compares the files with its own table, and runs what’s missing, in order, each one exactly once." />
+
+So every database, from your laptop to production, goes the same way. **Liquibase** does the same job. With Spring Boot it’s enough to add the library, and it runs when the app starts.
+
+Four rules keep it peaceful:
+
+- **Never change a file that has run.** Flyway stores a checksum of each and refuses to go on. Write a new file instead.
+- **One small change per file.** Then you know what failed.
+- `CREATE INDEX CONCURRENTLY` goes in a file **of its own**, since it can’t share a transaction. In Flyway, also set `flyway.postgresql.transactional.lock=false`.
+- **Don’t let Hibernate do it.** Set `spring.jpa.hibernate.ddl-auto=validate`. It then only checks that the tables fit your classes.
+
+For long backfills, don’t use a migration file. The app would wait with starting until it’s done. Run them as a job of their own.
+
+<Note>
+**Is there a way back?** Not really. Undoing “remove a column” doesn’t bring the data back. So people go forward: if something is wrong, the next migration fixes it. That’s one more reason to leave the removing for last.
+</Note>
+
+## Before you run it
+
+<Hops items={[
+  ['Does the old code still work after it?', 'If not, cut it into more steps.', 'you'],
+  ['How big is the table?', 'Try it on a copy with as many rows, and measure.', 'srv'],
+  ['Which lock does it take, and for how long?', 'Look it up in the documentation of ALTER TABLE.', 'lock'],
+  ['Is lock_timeout set?', 'Two seconds are enough for a change that’s quick.', 'dns'],
+  ['What if it fails halfway?', 'Can you simply run it again?', 'bad'],
+]} />
+
+## See it yourself
+
+Open three `psql` windows on a test database:
+
+```sql
+-- window 1: a "report" that never ends
+BEGIN; SELECT count(*) FROM orders;
+
+-- window 2: waits
+ALTER TABLE orders ADD COLUMN note text;
+
+-- window 3: a simple read, and it waits too
+SELECT * FROM orders LIMIT 1;
+
+-- window 1: let go, and both others run at once
+COMMIT;
+```
+
+Then do it again with `SET lock_timeout = '2s'` in window 2. Window 3 waits for two seconds at most.
+
+## Say it in an interview
+
+<Say>
+“During a rollout, old and new code run against the same database. So each schema change must work with both. To rename a column I add the new one, write to both, backfill in batches, switch the reads, and drop the old one in a later release. That’s expand and contract.
+
+In PostgreSQL I look at two things: which lock a change needs, and whether it rewrites or scans the table. Even a quick ALTER can stop everything if it waits behind a long query, so I set a short lock_timeout and retry. Indexes are built concurrently, and constraints are added as NOT VALID and validated later.
+
+The migrations are versioned files in the repository, run by Flyway, and never edited after they’ve run.”
+</Say>
+
+## Check yourself
+
+<Q q="Why can’t you rename a column in one step on a live system?">Old and new code run at the same time for a while. Whichever name the column has, one of them asks for the other and fails.</Q>
+<Q q="Adding an empty column takes a millisecond. How can it stop the site?">It needs the table for itself for a moment. If it has to wait behind a long query, all later queries wait behind it. A short lock_timeout prevents that.</Q>
+<Q q="When may you start copying the old data?">Once all running code writes both columns. If you start earlier, changes made in the meantime are missing in the new column.</Q>
+<Q q="A migration ran in production yesterday, and there’s a typo in it. What do you do?">Leave the file alone and write a new one that corrects it. Flyway checks the checksum of files that have run, and other databases have the old version already.</Q>
+<Q q="CREATE INDEX CONCURRENTLY failed. What’s left?">An invalid index. It’s not used for queries, but every write still has to maintain it. Drop it and build it again.</Q>
+<Q q="How would you add NOT NULL to a table with 50 million rows?">First add a CHECK that the column isn’t null, as NOT VALID. Then validate it, which doesn’t block reads or writes. PostgreSQL then knows there are no empty ones, and SET NOT NULL skips the long check.</Q>

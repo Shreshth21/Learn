@@ -15,6 +15,7 @@ sources:
   - ['gRPC: status codes', 'https://grpc.io/docs/guides/status-codes/']
   - ['Protocol Buffers: encoding', 'https://protobuf.dev/programming-guides/encoding/']
 ---
+import NewsLab from '../../components/labs/NewsLab.astro'
 
 <Walk label="Four ways to get live updates" h={196}
   nodes={{ you: [46, 110, 'Browser', 'laptop', 'you'], srv: [314, 110, 'Server', 'server', 'srv'] }}
@@ -25,6 +26,8 @@ sources:
     { title: 'Server-sent events', text: 'One request, and the response never ends. The server keeps adding lines to it. One direction only.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[110, 60, 'news', 'srv'], [180, 60, 'news', 'srv'], [250, 60, 'news', 'srv']] },
     { title: 'WebSocket', text: 'An HTTP request turns into an open line. Either side can send a message at any time.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'lock', say: [[112, 60, 'hi', 'you'], [172, 60, 'hello', 'srv'], [244, 60, 'typing…', 'you']] },
   ]} />
+
+<NewsLab />
 
 ## Server-sent events (SSE)
 

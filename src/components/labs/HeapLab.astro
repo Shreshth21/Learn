@@ -1,0 +1,12 @@
+---
+/** Lab for os/jvm-memory. Rules in src/labs/heap.ts, picture in src/labs/heap.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/heap.ui'
+---
+<Play name="heap" lesson="os/jvm-memory" ui={ui}
+  how="A tiny Java heap with room for 24 objects. Handle requests, and choose what your code does with them."
+  cap="One heap, without the young and old parts. A real JVM also tries harder before it gives up." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('heap', () => import('../../labs/heap.ui'))
+</script>

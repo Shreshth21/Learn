@@ -1,16 +1,15 @@
 ---
 /** A vertical chain of stops. items: [title, text, tone] */
-import { FG, type Tone } from '../tones'
+import type { Tone } from '../tones'
+import Mark from './Mark.astro'
 interface Props { items: [string, string, Tone?][]; cap?: string }
 const { items, cap } = Astro.props
 ---
-<figure class="fig"><ol>{items.map(([t, d, tone = 'mid']) => <li style={`--c:${FG[tone]}`}><b>{t}</b><span>{d}</span></li>)}</ol>{cap && <figcaption class="cap">{cap}</figcaption>}</figure>
+<figure class="fig"><ol>{items.map(([t, d, tone = 'mid']) => <li><Mark tone={tone} size={24} /><b>{t}</b><span>{d}</span></li>)}</ol>{cap && <figcaption class="cap">{cap}</figcaption>}</figure>
 <style>
   ol { list-style: none; margin: 0; padding: 0; }
-  li { position: relative; padding: 0 0 18px 32px; margin: 0; }
-  li:last-child { padding-bottom: 0; }
-  li::before { content: ''; position: absolute; left: 4px; top: 7px; width: 12px; height: 12px; border-radius: 12px; background: var(--c); z-index: 1; }
-  li:not(:last-child)::after { content: ''; position: absolute; left: 9px; top: 12px; bottom: -8px; width: 2px; background: var(--wire); }
-  b { display: block; color: var(--text); font-weight: 650; line-height: 1.5; }
-  span { display: block; font-size: 16px; line-height: 1.48; }
+  li { position: relative; padding: 0 0 22px 42px; margin: 0; } li:last-child { padding-bottom: 0; }
+  li :global(svg) { position: absolute; left: 0; top: 0; z-index: 1; }
+  li:not(:last-child)::after { content: ''; position: absolute; left: 9.500px; top: 24px; bottom: 0; width: 5px; background: #121315; }
+  b { display: block; color: var(--text); font-weight: 650; line-height: 1.45; } span { display: block; font-size: 16.5px; line-height: 1.5; margin-top: 2px; max-width: 62ch; }
 </style>

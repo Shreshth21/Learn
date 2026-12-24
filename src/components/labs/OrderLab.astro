@@ -1,0 +1,12 @@
+---
+/** Lab for networks/http. Rules in src/labs/order.ts, picture in src/labs/order.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/order.ui'
+---
+<Play name="order" lesson="networks/http" ui={ui}
+  how="The shop sends one request. If no answer comes back, it tries again by itself. You decide which messages arrive."
+  cap="The wait is shortened. Not every app retries a POST by itself, but proxies, client libraries and impatient people do." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('order', () => import('../../labs/order.ui'))
+</script>

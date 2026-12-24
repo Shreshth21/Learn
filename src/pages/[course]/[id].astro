@@ -13,60 +13,116 @@ import Say from '../../components/Say.astro'
 import Note from '../../components/Note.astro'
 import Grid from '../../components/Grid.astro'
 import Q from '../../components/Q.astro'
+import H2 from '../../components/H2.astro'
+import H3 from '../../components/H3.astro'
 import Home from '../../components/Home.astro'
+import Isle from '../../components/Isle.astro'
 import Search from '../../components/Search.astro'
 import Table from '../../components/Table.astro'
+import TagMark from '../../components/TagMark.astro'
+import { LABEL, sectionOf, type Tag } from '../../sections'
+import { getPath } from '../../path'
 export async function getStaticPaths() {
+  const stages = await getPath(), order = stages.flatMap((s) => s.lessons.filter((l) => l.live).map((l) => ({ ...l, stage: s })))
   const paths = await Promise.all(COURSE_IDS.map(async (course) => {
     const all = (await getCollection(course)).sort((a, b) => a.data.n - b.data.n)
-    return all.map((lesson, i) => ({ params: { course, id: lesson.id }, props: { course, lesson, all, next: all[i + 1] } }))
+    return all.map((lesson, i) => {
+      const k = order.findIndex((l) => l.id === `${course}/${lesson.id}`)
+      return { params: { course, id: lesson.id }, props: { course, lesson, all, next: all[i + 1], stage: order[k]?.stage, onPath: order[k + 1], onShort: order.find((l, j) => j > k && l.core) } }
+    })
   }))
   return paths.flat()
 }
-const { course, lesson, all, next } = Astro.props, name = COURSES[course].name
-const { Content } = await render(lesson)
+const { course, lesson, all, next, stage, onPath, onShort } = Astro.props, name = COURSES[course].name, page = `${course}/${lesson.id}`
+const { Content, headings } = await render(lesson)
 const d = lesson.data
-const components = { Walk, Seq, Hops, Layers, Bars, Term, Parts, Say, Note, Grid, Q, table: Table }
+const components = { Walk, Seq, Hops, Layers, Bars, Term, Parts, Say, Note, Grid, Q, table: Table, h2: H2, h3: H3 }
+// The map of this lesson: one block per section, as wide as the section is long.
+const lengths = (lesson.body ?? '').split(/^#{2,3} .*$/m).slice(1).map((t) => t.length)
+const map = headings.filter((h) => h.depth === 2 || h.depth === 3).map((h, i) => ({ ...h, size: Math.max(220, lengths[i] ?? 220), tag: sectionOf(page, h.slug)?.tag ?? null }))
+const count = (t: Tag) => map.filter((m) => m.tag === t).length
+const tags = (['work', 'both', 'book'] as Tag[]).filter(count)
+const link = (l: typeof onShort) => l && { href: `/${l.id}`, title: l.title, note: l.course === course ? '' : l.courseName }
+const go = link(onPath), short = link(onShort)
+const same = next && go && go.href !== `/${course}/${next.id}` ? next : null
 ---
 <Base title={`${d.title} | ${name}`} description={d.intro}>
-  <header class="top"><Home icon /><a class="course" href={`/${course}`}>{name}</a><span>Lesson {d.n} of {all.length}</span><button class="find" data-search-open aria-label="Search the lessons"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></button></header>
-  <nav class="rail" aria-label="Lessons"><div class="up"><Home /></div><a class="home" href={`/${course}`}>{name}</a><button class="searchbox" data-search-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>Search</span><kbd>/</kbd></button>{all.map((l) => <a href={`/${course}/${l.id}`} aria-current={l.id === lesson.id ? 'page' : undefined}><span>{l.data.n}</span>{l.data.title}</a>)}</nav>
-  <main>
+  <header class="bar">
+    <Home icon />
+    <button type="button" class="where" data-contents aria-haspopup="dialog"><span data-here>{d.title}</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
+    <button type="button" class="icbtn" data-search-open aria-label="Search the lessons"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></button>
+    <div class="strip" aria-hidden="true">{map.map((m) => <i style={`flex-grow:${m.size}`} data-seg-of={m.slug} />)}</div>
+  </header>
+  <nav class="rail" aria-label="Lessons">
+    <Home />
+    <a class="course" href={`/${course}`}><Isle id={course} /><span class="disp">{name}</span></a>
+    <button type="button" class="searchbox" data-search-open><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>Search</span><kbd>/</kbd></button>
+    <ol>{all.map((l) => <li><a href={`/${course}/${l.id}`} data-lesson={l.id} aria-current={l.id === lesson.id ? 'page' : undefined}><i aria-hidden="true" />{l.data.title}</a></li>)}</ol>
+  </nav>
+  <main data-page={page}>
     <h1>{d.title}</h1>
     <p class="intro">{d.intro}</p>
+    <div class="about">
+      <p class="facts"><span>{d.minutes} min</span><a class="pos" href={`/${course}`}>Lesson {d.n} of {all.length} in {name}</a>{tags.map((t) => <span class="k"><TagMark tag={t} />{count(t)} {t === 'both' ? <span><span class="wide">a bit of </span>both</span> : LABEL[t].toLowerCase()}</span>)}</p>
+      {tags.length > 0 && <div class="map" aria-hidden="true">{map.map((m) => <a href={`#${m.slug}`} style={`flex-grow:${m.size}`} data-tag={m.tag} data-seg-of={m.slug} title={`${m.text}${m.tag ? `: ${LABEL[m.tag]}` : ''}`} tabindex="-1" />)}</div>}
+    </div>
     <Content components={components} />
     <details class="src"><summary>Where these facts come from</summary><ul>{d.sources.map(([t, u]) => <li><a href={u}>{t}</a></li>)}</ul></details>
-    <div class="next" data-id={lesson.id} data-course={course}>
-      {next ? <a class="btn" data-finish href={`/${course}/${next.id}`}>Done, next lesson</a> : <a class="btn" data-finish href={`/${course}`}>Done, finish the course</a>}
-      {next && <p>Next: {next.data.title}</p>}
+    <div class="next" data-id={lesson.id} data-course={course} data-short={short ? JSON.stringify(short) : undefined}>
+      {go ? <><p class="lead" data-lead>Next on your path{go.note && `, in ${go.note}`}</p><p class="disp" data-next>{go.title}</p><a class="btn" data-finish data-onward href={go.href}>Done, next lesson</a></>
+        : <><p class="lead">That was the last lesson on the path</p><p class="disp">You’ve been all the way through</p><a class="btn" data-finish href="/">Done, back to the big picture</a></>}
+      {same && <p class="same">Or stay in {name}: <a data-finish href={`/${course}/${same.id}`}>{same.data.title}</a></p>}
+      {stage && <p class="same">You’re in <a href="/#path">stage {stage.n}, {stage.title}</a></p>}
     </div>
   </main>
+  <aside class="toc" aria-label="In this lesson"><p>In this lesson</p><ol>{map.map((m) => <li class:list={{ sub: m.depth === 3 }}><a href={`#${m.slug}`} data-seg-of={m.slug}><TagMark tag={m.tag} />{m.text}</a></li>)}</ol></aside>
+  <dialog class="sheet" data-sheet aria-label="In this lesson">
+    <div class="grab"><p class="disp">{d.title}</p><button type="button" class="icbtn" data-shut aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+    <ol>{map.map((m) => <li class:list={{ sub: m.depth === 3 }}><a href={`#${m.slug}`} data-seg-of={m.slug}><TagMark tag={m.tag} />{m.text}</a></li>)}</ol>
+    <p class="all"><a href={`/${course}`}>All {name} lessons</a></p>
+  </dialog>
   <Search course={course} />
 </Base>
 <style>
-  .top { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 15px; }
-  .top .course { color: var(--text); font-weight: 650; text-decoration: none; }
-  .top span { margin: 0 10px 0 auto; }
-  .rail { display: none; }
-  main { max-width: 700px; margin: 0 auto; padding: 28px 20px 64px; min-width: 0; }
-  .intro { font-size: 19px; line-height: 1.5; margin: 14px 0 24px; }
-  .src { margin-top: 44px; font-size: 15px; line-height: 1.5; color: var(--mute); } .src summary { cursor: pointer; } .src ul { margin: 10px 0 0; }
-  .next { margin-top: 28px; } .next p { margin: 10px 0 0; font-size: 15px; color: var(--mute); }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 20px 72px; min-width: 0; }
+  .intro { font-size: 18.5px; line-height: 1.45; margin: 11px 0 14px; color: var(--text); }
+
+  /* Where you are */
+  .bar { position: sticky; top: 0; z-index: 8; display: flex; align-items: center; padding: env(safe-area-inset-top, 0px) 6px 5px; background: var(--bg); }
+  .where { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 50px; border: 0; background: none; text-align: left; color: var(--text); font-weight: 600; font-size: 16.5px; padding: 0 4px; } .where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .where .i { width: 18px; color: var(--mute); }
+  .strip { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 2px; height: 4px; } .strip i { flex-basis: 0; background: #3b3e43; transition: background-color 200ms; } .strip .past { background: var(--you-d); } .strip .here { background: var(--you); }
+  .rail, .toc { display: none; }
+
+  .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 15px; margin: 0; font-size: 15px; line-height: 1.5; color: var(--mute); } .facts a { color: inherit; } .facts .k { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); } .facts .pos, .wide { display: none; }
+  .map { display: flex; gap: 3px; height: 12px; margin-top: 9px; } .map a { flex-basis: 0; min-width: 5px; border-radius: 3px; background: #2f3135; }
+  .map [data-tag='work'] { background: #b4b6bb; } .map [data-tag='both'] { background: linear-gradient(#5b5e65 50%, #b4b6bb 50%); } .map [data-tag='book'] { background: none; box-shadow: inset 0 0 0 1.5px #7b7e85; }
+
+  .src { margin-top: 56px; font-size: 16px; line-height: 1.5; color: var(--mute); } .src summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-decoration-color: var(--wire); text-underline-offset: 4px; } .src ul { margin: 6px 0 0; }
+  .next { margin-top: 28px; padding: 24px 20px 22px; border-radius: 18px; background: var(--surface); } .next p { margin: 0; } .lead { color: var(--mute); font-size: 16px; } .next .disp { font-size: 27px; margin: 2px 0 18px; } .same { padding-top: 14px; font-size: 16px; } .next .same a { display: inline-flex; min-height: 44px; min-width: 44px; align-items: center; } .same + .same { padding-top: 0; }
+
+  .sheet { width: 100%; max-width: 560px; max-height: 78dvh; margin: auto auto 0; border: 0; border-radius: 20px 20px 0 0; padding: 0 0 calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--surface); color: var(--text2); overscroll-behavior: contain; box-shadow: 0 -12px 40px rgb(0 0 0 / 0.5); } .sheet::backdrop { background: rgb(0 0 0 / 0.55); }
+  .grab { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 20px; background: var(--surface); } .grab p { font-size: 21px; margin: 0; }
+  .sheet ol, .toc ol, .rail ol { list-style: none; margin: 0; padding: 0; } .sheet li, .toc li, .rail li { margin: 0; }
+  .sheet li a { display: flex; align-items: center; gap: 13px; min-height: 48px; padding: 8px 20px; color: inherit; text-decoration: none; line-height: 1.35; } .sheet .sub a { padding-left: 42px; font-size: 16px; } .sheet a[aria-current] { background: var(--raise); color: var(--text); font-weight: 650; }
+  .all { margin: 8px 20px 0; } .all a { display: inline-flex; min-height: 44px; align-items: center; }
+
   @media (min-width: 1000px) {
-    .top { display: none; }
-    :global(body):has(.rail) { display: grid; grid-template-columns: 290px minmax(0, 1fr); }
-    .rail { display: block; position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 18px 18px 30px; border-right: 1px solid var(--line); font-size: 15px; line-height: 1.35; }
-    .up { padding: 0 12px; }
-    .rail > a { display: grid; grid-template-columns: 24px 1fr; gap: 6px; color: var(--mute); text-decoration: none; padding: 9px 12px; border-radius: 12px; }
-    .rail > a:hover { color: var(--text); }
-    .rail a[aria-current] { background: var(--raise); color: var(--text); font-weight: 600; }
-    .rail .searchbox { margin: 0 0 14px; }
-    .rail > .home { display: block; color: var(--text); font-weight: 650; font-size: 19px; padding-bottom: 16px; }
-    main { padding: 52px 32px 90px; width: 100%; max-width: 784px; }
+    :global(body):has(.rail) { display: grid; grid-template-columns: 282px minmax(0, 1fr); }
+    .bar { display: none; }
+    .rail { display: block; position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 32px 22px; background: #161719; font-size: 16px; line-height: 1.35; }
+    .course { display: block; margin: 10px 0 14px; color: var(--text); text-decoration: none; } .course .disp { display: block; font-size: 23px; margin-top: 8px; } .course :global(svg) { width: 176px; }
+    .rail .searchbox { margin: 0 0 14px; background: var(--stage); }
+    .rail li a { display: grid; grid-template-columns: 13px 1fr; gap: 12px; align-items: start; color: var(--mute); text-decoration: none; padding: 9px 10px; margin: 0 -10px; border-radius: 9px; } .rail li i { width: 11px; height: 11px; border-radius: 3px; background: #43464c; margin-top: 5px; } .rail .done i { background: var(--you); }
+    .rail a[aria-current] { background: var(--raise); color: var(--text); font-weight: 650; }
+    main { padding: 40px 40px 110px; width: 100%; max-width: 860px; } main > :global(:is(p, ul, ol, h2, h3, pre, .sectag)), .about { max-width: 680px; }
+    .intro { font-size: 21px; line-height: 1.5; margin: 14px 0 16px; } .facts { font-size: 15.5px; gap: 2px 18px; } .facts .pos, .wide { display: inline; } .map { margin-top: 9px; }
+    .next { padding: 32px 34px 30px; } .next .disp { font-size: 34px; }
+  }
+  @media (hover: hover) and (pointer: fine) { .rail li a:hover, .toc a:hover, .facts a:hover { color: var(--text); } .map a:hover { background: var(--you); } }
+  @media (min-width: 1240px) {
+    :global(body):has(.rail) { grid-template-columns: 282px minmax(0, 1fr) 236px; }
+    .toc { display: block; position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 60px 18px 30px 0; font-size: 14.5px; line-height: 1.35; } .toc p { margin: 0 0 8px; color: var(--text); font-weight: 650; }
+    .toc a { display: flex; gap: 10px; padding: 6px 0; color: var(--mute); text-decoration: none; } .toc a :global(.tm) { margin-top: 3px; opacity: 0.75; } .toc .sub { padding-left: 23px; } .toc a[aria-current] { color: var(--you); font-weight: 600; }
   }
 </style>
-<script>
-  import { readDone, saveDone } from '../../progress'
-  const box = document.querySelector<HTMLElement>('[data-id]')!
-  box.querySelector('[data-finish]')!.addEventListener('click', () => { const c = box.dataset.course!, d = readDone(c); d.add(box.dataset.id!); saveDone(c, d) })
-</script>
+<script>import '../../scripts/lesson'</script>

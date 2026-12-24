@@ -1,16 +1,17 @@
 ---
 n: 10
 title: AI in production
-short: Cost, speed, failures, and an interview design
+short: Cost, speed, failures, and one whole design
 part: Making it good
 minutes: 28
-intro: Now put it all together. How do you run an AI feature for real users, without surprise bills and endless spinners? We finish with a system design question of the kind you may get.
+intro: Now put it all together. How do you run an AI feature for real users, without surprise bills and endless spinners? We finish by designing one system from start to end.
 sources:
   - ['Kwon et al.: serving models efficiently (vLLM)', 'https://arxiv.org/abs/2309.06180']
   - ['Hugging Face: the KV cache', 'https://huggingface.co/docs/transformers/cache_explanation']
   - ['Spring AI reference', 'https://docs.spring.io/spring-ai/reference/']
   - ['OWASP Top 10 for LLM applications 2026', 'https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/']
 ---
+import BillLab from '../../components/labs/BillLab.astro'
 
 <Walk label="A request through an AI gateway" h={260}
   nodes={{ u: [50, 60, 'User', 'phone', 'you'], g: [180, 60, 'AI service', 'shield', 'dns'], c: [180, 180, 'Cache', 'db', 'lock'], s: [308, 60, 'Small model', 'brain', 'srv'], l: [308, 180, 'Large model', 'brain', 'srv'] }}
@@ -22,6 +23,8 @@ sources:
     { title: 'Hard? The large one', text: 'Only what needs it goes to the expensive model.', on: ['g', 'l'], wires: ['g-l'], tone: 'srv', say: [[244, 18, 'complex question', 'dns']] },
     { title: 'Show the answer as it’s written', text: 'The first words appear quickly. Tokens, cost and time are recorded.', on: ['u', 'g'], wires: ['u-g'], tone: 'srv', say: [[80, 130, 'word by word', 'srv']] },
   ]} />
+
+<BillLab />
 
 ## What does it cost?
 
@@ -124,7 +127,7 @@ Calls take seconds and mostly wait, which makes them a good case for virtual thr
   ['9. Risks', 'Prompt injection in product reviews, leaking other customers’ data, promises the shop can’t keep.', 'bad'],
 ]} />
 
-What interviewers listen for: that you start simple, keep security in code and not in the prompt, can say how you’d **measure** quality, and know when a person takes over.
+What makes this design good: it starts simple, keeps security in code and not in the prompt, says how quality is **measured**, and knows when a person takes over.
 
 <Note>
 **The best AI feature is sometimes no AI.** A clear form, a good filter or an SQL query is cheaper, faster and more predictable. Use a model where language is messy and rules don’t reach.
@@ -132,7 +135,7 @@ What interviewers listen for: that you start simple, keep security in code and n
 
 ## See it yourself
 
-Build something small, end to end: a page where you paste a job advert and get skills, level and questions to prepare, as JSON. Stream the result, record tokens and cost, and write ten test cases. That’s a better thing to talk about in an interview than any course.
+Build something small, end to end: a page where you paste a job advert and get skills, level and questions to prepare, as JSON. Stream the result, record tokens and cost, and write ten test cases. You’ll learn more from that than from any course.
 
 ## Say it in an interview
 

@@ -11,6 +11,7 @@ sources:
   - ['Model Context Protocol: overview', 'https://modelcontextprotocol.io/specification/2026-07-28']
   - ['OWASP Top 10 for LLM applications 2026', 'https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/']
 ---
+import ChainLab from '../../components/labs/ChainLab.astro'
 
 <Walk label="A model asking for a tool" h={260}
   nodes={{ you: [52, 60, 'You', 'chat', 'you'], app: [180, 60, 'Your code', 'app', 'you'], m: [308, 60, 'Model', 'brain', 'srv'], t: [180, 180, 'Order system', 'db', 'dns'] }}
@@ -22,6 +23,8 @@ sources:
     { title: 'The result goes back', text: 'Your code adds it to the conversation and calls the model again.', on: ['app', 'm'], wires: ['app-m'], tone: 'you', say: [[270, 130, 'shipped, due Friday', 'dns']] },
     { title: 'Now it can answer', text: '“Your order has been shipped and should arrive on Friday.”', on: ['you', 'app', 'm'], wires: ['you-app', 'app-m'], tone: 'srv', say: [[90, 130, 'arrives Friday', 'srv']] },
   ]} />
+
+<ChainLab />
 
 Remember this sentence, because it’s the key to everything else: **the model never runs anything. It only asks.** Your code decides.
 

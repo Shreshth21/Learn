@@ -1,0 +1,8 @@
+---
+/** A small cube in a tone, used wherever a list needs a marker. */
+import type { Tone } from '../tones'
+import { CUBE } from '../draw/icons'
+interface Props { tone?: Tone; size?: number }
+const { tone = 'mid', size = 20 } = Astro.props
+---
+<svg class={`iso ${tone === 'mid' ? 'n' : tone}`} viewBox="-9.500 -10.700 19 21.400" style={`width:${size}px;flex:none`} aria-hidden="true" set:html={CUBE} />

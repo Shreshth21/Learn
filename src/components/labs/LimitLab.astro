@@ -1,0 +1,12 @@
+---
+/** Lab for os/ipc-and-containers. Rules in src/labs/limit.ts, picture in src/labs/limit.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/limit.ui'
+---
+<Play name="limit" lesson="os/ipc-and-containers" ui={ui}
+  how="A program in a container keeps asking for memory. You set the limit of the container."
+  cap="Real programs also hold memory the kernel can take back, such as cached files. It tries that first." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('limit', () => import('../../labs/limit.ui'))
+</script>

@@ -11,6 +11,7 @@ sources:
   - ['Linux manual: /proc/loadavg', 'https://man7.org/linux/man-pages/man5/proc_loadavg.5.html']
   - ['Linux kernel: cgroup v2 CPU limits', 'https://docs.kernel.org/admin-guide/cgroup-v2.html']
 ---
+import TurnsLab from '../../components/labs/TurnsLab.astro'
 
 <Walk label="Round robin scheduling of three threads" h={222}
   nodes={{ a: [50, 60, 'A', 'thread', 'you'], b: [126, 60, 'B', 'thread', 'dns'], c: [202, 60, 'C', 'thread', 'lock'], cpu: [310, 60, 'Core', 'cpu', 'srv'] }}
@@ -34,7 +35,9 @@ Goals pull in different directions, and no scheduler wins at all of them.
   ['Fairness', 'dns', ['Everyone gets a share', 'Nobody waits forever']],
 ]} />
 
-Two words interviewers use: **turnaround time** is from arriving to being finished. **Waiting time** is the part of it spent in the queue.
+<TurnsLab />
+
+Two words you’ll read: **turnaround time** is from arriving to being finished. **Waiting time** is the part of it spent in the queue.
 
 ## The classic methods
 

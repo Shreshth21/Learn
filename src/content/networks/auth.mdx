@@ -1,0 +1,229 @@
+---
+n: 13
+title: Logging in and permissions
+short: Sessions, JWT, OAuth, single sign-on, roles
+part: The web
+minutes: 40
+intro: Nearly every service has to answer two questions about each request. Who is this? And may they do that? Most teams get the first one right and leave holes in the second. This lesson covers both.
+sources:
+  - ['OWASP: authentication', 'https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html']
+  - ['OWASP: session management', 'https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html']
+  - ['OWASP: password storage', 'https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html']
+  - ['OWASP: browser storage', 'https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html']
+  - ['OWASP API1: broken object level authorization', 'https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/']
+  - ['RFC 7519: JSON Web Token', 'https://www.rfc-editor.org/rfc/rfc7519']
+  - ['RFC 8725: using JWT safely', 'https://www.rfc-editor.org/rfc/rfc8725']
+  - ['RFC 6749: OAuth 2.0', 'https://www.rfc-editor.org/rfc/rfc6749']
+  - ['RFC 7636: PKCE', 'https://www.rfc-editor.org/rfc/rfc7636']
+  - ['RFC 9700: using OAuth safely (2025)', 'https://www.rfc-editor.org/rfc/rfc9700']
+  - ['OpenID Connect Core', 'https://openid.net/specs/openid-connect-core-1_0.html']
+  - ['MDN: Web Authentication, passkeys', 'https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API']
+  - ['Spring Security: checking JWTs', 'https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html']
+  - ['Spring Security: method security', 'https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html']
+---
+import LogoutLab from '../../components/labs/LogoutLab.astro'
+
+<Walk label="Logging in through another service" h={244}
+  nodes={{ you: [46, 128, 'Browser', 'laptop', 'you'], app: [312, 192, 'Your app', 'server', 'srv'], idp: [312, 60, 'Login service', 'shield', 'dns'] }}
+  wires={['you-app', 'you-idp', 'app-idp']}
+  steps={[
+    { title: 'Not logged in yet', text: 'You open the app. It doesn’t know you, so it sends your browser to the login service. That could be Google, or your company’s own.', on: ['you', 'app'], wires: ['you-app'], tone: 'srv', say: [[150, 212, 'go and log in there', 'srv']] },
+    { title: 'The password goes to one place', text: 'You type it on the login service’s own page. Your app never sees it, so it can’t lose it.', on: ['you', 'idp'], wires: ['you-idp'], tone: 'you', say: [[136, 56, 'email and password', 'you']] },
+    { title: 'Back with a code', text: 'The login service sends your browser back to the app with a short code. It works once and only for a few minutes.', on: ['idp', 'you', 'app'], wires: ['you-idp', 'you-app'], tone: 'dns', say: [[136, 56, 'code = x7Qp', 'dns']] },
+    { title: 'The app swaps the code', text: 'It calls the login service directly and gets a signed note: this is user 1042. The browser isn’t part of this call.', on: ['app', 'idp'], wires: ['app-idp'], tone: 'dns', say: [[236, 126, 'user 1042', 'dns']] },
+    { title: 'Now it’s an ordinary login', text: 'The app starts its own session and sets a cookie. From here on it doesn’t need the login service.', on: ['you', 'app'], wires: ['you-app'], tone: 'srv', say: [[150, 212, 'Set-Cookie: sid=a3f9', 'srv']] },
+  ]} />
+
+<LogoutLab />
+
+## Two questions
+
+<Grid items={[
+  ['Who are you?', 'you', ['Authentication, or “authn”', 'Password, passkey, or a login service', 'If it fails: 401']],
+  ['May you do this?', 'lock', ['Authorization, or “authz”', 'Roles, and who owns what', 'If it fails: 403']],
+]} />
+
+The first is asked once, at login. The second is asked **on every single request**. A framework does most of the first for you. The second depends on your data, so nobody can do it for you.
+
+## Keeping passwords
+
+Never store a password. Store something made from it that can’t be turned back: a **hash**. When someone logs in, you hash what they typed and compare.
+
+A normal hash such as SHA-256 is made to be fast, and here that’s a flaw. If your table leaks, the thief can try huge numbers of guesses a second. A password hash is **slow on purpose**:
+
+<Parts parts={[
+  ['$2y$', 'mid', 'Which method.', 'This one is bcrypt.'],
+  ['10$', 'dns', 'How slow.', 'Each step up doubles the work. On our laptop, 10 took 0.07 seconds and 12 took 0.26.'],
+  ['TywptZVN6u0rqKi5l3gJo.', 'lock', 'The salt.', 'A random value for each user, so equal passwords look different. Every hash must be attacked by itself.'],
+  ['6yERH6vunf62nr9HONgbrp6xjsBZor2', 'srv', 'The hash.', 'Made from the password and the salt.'],
+]} />
+
+For a new system OWASP recommends **Argon2id**. bcrypt is still common in older ones, and only looks at the first 72 bytes. In Spring, `PasswordEncoderFactories.createDelegatingPasswordEncoder()` writes the method in front of each hash, so you can move to a better one later.
+
+**Passkeys** avoid the problem. The user’s device keeps a private key, and you store only the public one. There’s nothing worth stealing in your table. And a fake website gets nothing either, because the browser ties each key to the real site’s name.
+
+## After the login: session or token?
+
+HTTP forgets you after each request. So every request must carry proof. There are two kinds.
+
+A **session** is a random number. The server looks it up and finds out who you are.
+
+A **token** carries the answer inside. The common form is a **JWT**, three parts with dots between them:
+
+<Parts parts={[
+  ['eyJhbGciOiJIUzI1NiIs…', 'mid', 'Header.', 'How it’s signed. {"alg":"HS256","typ":"JWT"}'],
+  ['.', null],
+  ['eyJzdWIiOiIxMDQyIiwi…', 'you', 'Claims.', 'What it says. {"sub":"1042","role":"user","exp":1767225600}'],
+  ['.', null],
+  ['Wwt8FYz1iYBJ2e_uZN…', 'lock', 'Signature.', 'Proof that your login service wrote this, and that nobody changed a letter.'],
+]} />
+
+It’s **signed, not hidden**. The first two parts are plain JSON in another alphabet, and anyone who holds the token can read them. Never put a secret inside.
+
+| | Session | JWT |
+|---|---|---|
+| Who knows you’re logged in | The server, in a table or Redis | The token itself |
+| Cost of a check | One lookup | A bit of maths, no lookup |
+| Log someone out **now** | Delete the row | Not possible before it expires |
+| Several services | All need the same store | Each can check it alone |
+| You change someone’s role | Counts at once | Counts when they get a new token |
+
+### The catch with tokens
+
+Look at the third row. A user logs out, or you block an account, or a laptop is stolen. A copied JWT keeps working until its time runs out, because nobody is asked. You can keep a list of blocked tokens and look there each time. But then you have a lookup again, and that was what you wanted to avoid.
+
+The usual answer is **two tokens**:
+
+<Seq actors={[['App', 'you'], ['API', 'srv'], ['Login', 'dns']]} msgs={[
+  [0, 1, 'GET /orders', 'Access token, good for minutes', 'you'],
+  [1, 0, '200', 'Checked without asking anyone', 'srv'],
+  { bar: 'The access token runs out', tone: 'mid' },
+  [0, 2, 'Refresh token', 'Good for days, only sent here', 'you'],
+  [2, 0, 'New access token', 'Unless this user is blocked', 'dns'],
+]} cap="So blocking someone takes effect within minutes. A refresh token should be replaced at every use. If an old one shows up again, somebody copied it." />
+
+**Which one should you take?** For a website with its own server, a session in a cookie is simpler and safer. Tokens pay off when several services, or other companies, must check who’s calling.
+
+### Checking a token properly
+
+Most JWT holes come from a check that’s missing. All of these matter:
+
+<Hops items={[
+  ['The signing method is the one you expect', 'You decide it, not the token. Attackers have sent tokens that say “alg: none”, and some libraries believed them.', 'bad'],
+  ['The signature is right', 'With the public key of your login service.', 'lock'],
+  ['It hasn’t expired', 'exp is in the future. Allow a minute or so, because clocks differ.', 'dns'],
+  ['It comes from your login service', 'iss is the address you trust.', 'dns'],
+  ['It was meant for you', 'aud names your API. Without this check, a token made for another app works on yours.', 'bad'],
+]} />
+
+Don’t write this yourself. In Spring Boot it’s a few lines. Mind the last one, since the audience isn’t checked unless you say so:
+
+```yaml
+spring.security.oauth2.resourceserver.jwt:
+  issuer-uri: https://login.example.com
+  audiences: https://api.example.com
+```
+
+### Where the browser keeps it
+
+Not in `localStorage`. Every script on the page can read that, so one injected script takes the login of every visitor. A cookie with `HttpOnly` can’t be read by scripts at all. Add `Secure` and `SameSite`, as shown in [the HTTP lesson](/networks/http).
+
+## OAuth and OpenID Connect
+
+They look alike and answer different questions.
+
+<Grid items={[
+  ['OAuth 2.0', 'dns', ['“May this app use my data?”', 'A printing shop may read your photos, but not your mail', 'Gives an access token']],
+  ['OpenID Connect', 'you', ['“Who is this person?”', 'Built on top of OAuth', 'Adds an ID token with the user’s id']],
+]} />
+
+“Log in with Google” is the second one. The drawing at the top shows how it goes, and it’s called the **authorization code** flow. Why the detour with a code? Because addresses leak, into history, logs and other sites. A code that works once is worth little to a thief. The tokens themselves travel from server to server.
+
+But a phone app has no server and can’t keep a secret. That’s what **PKCE** (“pixy”) is for. The app makes up a random secret for each login and first sends only its hash. When it swaps the code, it shows the secret. Someone who stole the code doesn’t have it. Today it’s recommended for every kind of app.
+
+| Who logs in | Use |
+|---|---|
+| A person, in a browser or on a phone | Authorization code, with PKCE |
+| One of your services, with no person involved | Client credentials: its own id and secret |
+| Old guides: “implicit” or “password” flow | Don’t. The current rules advise against the first and forbid the second |
+
+**Single sign-on** (SSO) is the same idea inside a company: one login service, many apps. New staff get one account, and when someone leaves, you switch off one account. Older systems often use **SAML** for it. It does the same job with XML.
+
+## May you do this?
+
+**Roles** are the first half: a customer, a support agent, an admin. In Spring:
+
+```java
+@PreAuthorize("hasRole('ADMIN')")
+public void refund(long orderId) { … }
+```
+
+Hiding the button in the page is not a check. Anyone can send the request without your page.
+
+### The hole in most APIs
+
+Now the second half. Ravi is logged in. He looks at his order, `GET /orders/981`. Then he changes the number:
+
+<Term lines={[
+  ['you', 'GET /orders/982'],
+  ['you', 'Cookie: sid=…            (a real login, Ravi’s)'],
+  '',
+  ['bad', '200 OK'],
+  ['bad', '{ "id": 982, "customer": "Asha", "address": … }'],
+]} cap="He’s logged in, and he has the right role. Nobody asked whether this order is his." />
+
+OWASP puts this first on its list of API risks. Role checks don’t catch it, scanners rarely see it, and the code looks fine. The cure is to make the owner **part of the query**:
+
+```java
+// before: finds anybody's order
+orders.findById(id)
+
+// after: someone else's order simply doesn't exist
+orders.findByIdAndCustomerId(id, user.id())
+      .orElseThrow(NotFound::new);
+```
+
+Answer 404 and not 403, so that nobody learns which numbers exist. And take the user’s id from the session or token, **never** from the request. Random ids instead of 981 and 982 make guessing harder, but they’re no replacement for the check.
+
+Write one test for each endpoint: user A asks for something of user B, and gets a 404. It’s the most useful security test you can have.
+
+## Small rules with large effects
+
+<Hops items={[
+  ['A new session id after login', 'Otherwise someone who planted an id in your browser beforehand shares your login.', 'lock'],
+  ['One message for both mistakes', '“Email or password is wrong”. If you say which one, you’ve told a stranger who has an account.', 'lock'],
+  ['Slow down guessing', 'Limit attempts per account and per address. Offer a second factor.', 'lock'],
+  ['Log out on the server', 'Deleting the cookie isn’t enough. Delete the session too.', 'lock'],
+  ['Deny by default', 'A new endpoint should be closed until somebody opens it, not the other way round.', 'lock'],
+]} />
+
+## See it yourself
+
+```
+# read what a token says. No key needed, because it's not encrypted
+echo 'eyJzdWIiOiIxMDQyIiwicm9sZSI6InVzZXIiLCJleHAiOjE3NjcyMjU2MDB9' | base64 -d
+
+# where does a login service publish its addresses and keys?
+curl -s https://accounts.google.com/.well-known/openid-configuration | head -8
+```
+
+Next time you use “Log in with…”, watch the address bar and the Network tab. You’ll see `response_type=code`, `code_challenge` for PKCE, and the way back with `code=`.
+
+## Say it in an interview
+
+<Say>
+“Authentication is who you are, authorization is what you may do. For a normal web app I’d use a server-side session in an HttpOnly, Secure, SameSite cookie. It’s simple, and I can end it at any time. With several services I’d use short-lived JWTs and a refresh token, since a JWT can’t be taken back before it expires. When I check one, I pin the algorithm and check signature, expiry, issuer and audience.
+
+For logins I’d use OpenID Connect with the authorization code flow and PKCE, so my app never sees the password.
+
+For permissions, roles aren’t enough. Each query also filters by the owner, or a user can read someone else’s order by changing the id.”
+</Say>
+
+## Check yourself
+
+<Q q="Is a JWT encrypted?">Not the usual kind. It’s signed. Anyone who holds it can read it, but nobody can change it without breaking the signature.</Q>
+<Q q="You block a user, but their requests keep working for ten minutes. Why?">The API checks a JWT without asking anyone, and theirs hasn’t expired. Shorter lifetimes make the gap smaller. A session, or a list of blocked tokens, closes it.</Q>
+<Q q="Why does the login service send back a code and not the token?">The code travels through the browser’s address, and that can leak. It works once, for a short time, and only together with the app’s secret or PKCE.</Q>
+<Q q="Every endpoint checks for a valid login and the right role. What’s still missing?">Whether this record belongs to this user. Without that, changing the id in the address shows other people’s data.</Q>
+<Q q="Why not store passwords as SHA-256 with a salt?">SHA-256 is fast, so a thief can try huge numbers of guesses. Argon2id and bcrypt are slow on purpose.</Q>
+<Q q="A token has a valid signature from your login service. What else could be wrong with it?">It may have expired, or it was issued for another app. Check exp and aud, and that iss is the one you trust.</Q>

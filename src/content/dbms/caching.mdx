@@ -1,0 +1,217 @@
+---
+n: 14
+title: Caching without wrong answers
+short: Old data, races, stampedes, and a cache that’s down
+part: Beyond one machine
+minutes: 35
+intro: A cache keeps answers close by, so you don’t have to work them out again. Adding one takes an afternoon. The trouble comes later, when it shows an old price, or when it goes away and takes the database with it. This lesson is about that second part.
+sources:
+  - ['Redis: eviction, when memory is full', 'https://redis.io/docs/latest/develop/reference/eviction/']
+  - ['Redis: the SET command', 'https://redis.io/docs/latest/commands/set/']
+  - ['Amazon: caching challenges and strategies', 'https://aws.amazon.com/builders-library/caching-challenges-and-strategies/']
+  - ['Microsoft: the cache-aside pattern', 'https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside']
+  - ['Meta: making a cache consistent', 'https://engineering.fb.com/2022/06/08/core-infra/cache-made-consistent/']
+  - ['Caffeine: loading values', 'https://github.com/ben-manes/caffeine/wiki/Population']
+  - ['Caffeine: refreshing values', 'https://github.com/ben-manes/caffeine/wiki/Refresh']
+  - ['Spring: cache annotations', 'https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html']
+  - ['Spring Boot: caching', 'https://docs.spring.io/spring-boot/reference/io/caching.html']
+  - ['Spring: listening after a commit', 'https://docs.spring.io/spring-framework/reference/data-access/transaction/event.html']
+  - ['Spring Data Redis: cache settings', 'https://docs.spring.io/spring-data/redis/reference/redis/redis-cache.html']
+---
+import StaleLab from '../../components/labs/StaleLab.astro'
+
+<Walk label="Reading and changing a price with a cache" h={248}
+  nodes={{ app: [54, 128, 'App', 'app', 'you'], cache: [306, 60, 'Cache', 'ram', 'dns'], db: [306, 196, 'Database', 'db', 'srv'] }}
+  wires={['app-cache', 'app-db']}
+  steps={[
+    { title: 'Ask the cache first', text: 'What does product 7 cost? The cache doesn’t know it yet. That’s a miss.', on: ['app', 'cache'], wires: ['app-cache'], tone: 'you', say: [[176, 50, 'price 7? nothing', 'mid']] },
+    { title: 'Ask the database', text: 'The app gets the price from the database, and puts a copy in the cache for next time.', on: ['app', 'db', 'cache'], wires: ['app-db', 'app-cache'], tone: 'srv', say: [[176, 50, 'keep 500', 'dns'], [176, 212, '500', 'srv']] },
+    { title: 'Everyone after that is quick', text: 'The next thousand visitors get their answer from memory. The database hears nothing of it.', on: ['app', 'cache'], wires: ['app-cache'], tone: 'dns', say: [[176, 50, 'price 7? 500', 'dns']] },
+    { title: 'The price changes', text: 'First the database gets the new price. The database is always the one that’s right.', on: ['app', 'db'], wires: ['app-db'], tone: 'you', say: [[176, 212, 'price 7 = 400', 'you']] },
+    { title: 'Throw the copy away', text: 'Then the app deletes the copy. It doesn’t write a new one. The next reader will miss, and fetch the right price.', on: ['app', 'cache'], wires: ['app-cache'], tone: 'you', say: [[176, 50, 'delete 7', 'you']] },
+  ]} cap="This way of doing it is called cache-aside. It’s the one you’ll meet most." />
+
+## What it buys you
+
+The number to watch is the **hit rate**: how many reads find their answer in the cache. It sounds like 90% and 99% are nearly the same. For your database they aren’t:
+
+<Bars unit="queries a second" rows={[
+  ['No cache', [['10,000', 10000, 'srv']]],
+  ['90% found in the cache', [['', 1000, 'srv']]],
+  ['99% found in the cache', [['', 100, 'srv']]],
+]} cap="What’s left for the database out of 10,000 reads a second. From 90 to 99 is ten times less." />
+
+Read this chart from the bottom up as well. If the cache goes away one night, the database gets **a hundred times** its usual load. We’ll come back to that.
+
+Before you add a cache, ask whether an [index](/dbms/indexes) would do. A query that takes 2 ms needs no cache. And ask how old an answer may be. A view counter may be a minute behind. A bank balance may not, so don’t cache it at all.
+
+## How old may it be?
+
+Give every entry an end date, the **TTL** (time to live). It’s your safety net: whatever goes wrong, the old answer is gone after that time.
+
+| What | Perhaps | Why |
+|---|---|---|
+| Country list | A day | It hardly changes, and nobody is hurt |
+| Product page | A minute | Changes should show up soon |
+| Price at checkout | Not cached | It must be right |
+| What a user is allowed to do | Seconds | If you take a right away, it should be gone |
+
+Now add a random bit to each. If you fill the cache with 10,000 products at once and all of them live for 60 seconds, they all run out in the same second. With 50 to 70 seconds, the work is spread out.
+
+## Deleting beats updating
+
+When the price changes, why delete the copy and not just write the new price into it? Look what happens when two people change it at the same moment:
+
+<Seq actors={[['Asha', 'you'], ['Database', 'srv'], ['Cache', 'dns'], ['Ravi', 'mid']]} msgs={[
+  [0, 1, 'price = 400', '', 'you'],
+  [3, 1, 'price = 350', 'Later, so this one counts', 'mid'],
+  [3, 2, 'copy = 350', '', 'mid'],
+  [0, 2, 'copy = 400', 'Asha’s message was slower', 'bad'],
+]} cap="The database says 350, the cache says 400. Nobody will fix it until the time is up. With two deletes, the order wouldn’t matter." />
+
+And why the database first, and the cache second? If you delete first, there’s a gap. Someone reads in between, doesn’t find a copy, fetches the **old** price, and puts it back.
+
+### The one that’s left
+
+Even done right, one gap stays open. It’s small, and it’s worth knowing:
+
+<Seq actors={[['Reader', 'mid'], ['Cache', 'dns'], ['Database', 'srv'], ['Writer', 'you']]} msgs={[
+  [0, 1, 'price 7?', 'Nothing there', 'mid'],
+  [0, 2, 'price 7?', 'Gets 500', 'mid'],
+  { bar: 'The reader pauses for a moment', tone: 'mid' },
+  [3, 2, 'price = 400', '', 'you'],
+  [3, 1, 'delete 7', 'There’s nothing to delete', 'you'],
+  [0, 1, 'keep 500', 'Old, and too late', 'bad'],
+]} cap="Meta describes this very case from its own caches. Without an end date, the old price would stay for ever." />
+
+What to do about it? For most things, the TTL is enough: the mistake ends after a minute. If that’s too long, store a **version** next to the value and never let an older one replace a newer one. And if it may never be wrong, read it from the database.
+
+Another common mistake is deleting the copy **inside** the transaction. The change isn’t visible yet, so a reader fetches the old value and stores it. Delete after the commit. In Spring, that’s `@TransactionalEventListener`, which runs after the commit unless you say otherwise.
+
+## When everyone misses at once
+
+Your home page takes 2 seconds to work out, and 500 people a second look at it. The copy runs out. In the two seconds until there’s a new one, 1,000 requests find nothing, and all of them start the same heavy query. That’s a **stampede**.
+
+<Bars unit="queries" rows={[
+  ['Everyone for themselves', [['1,000', 1000, 'bad']]],
+  ['One fetches, the rest wait', [['', 1, 'srv']]],
+]} cap="500 requests a second, and 2 seconds until the first one is done." />
+
+There are three cures, and you can combine them:
+
+<Hops items={[
+  ['One at a time', 'The first one fetches, the others wait for its answer. In one app, Caffeine does this for you, and Spring with @Cacheable(sync = true).', 'srv'],
+  ['Renew it early', 'Hand out the old copy for a moment longer while one request fetches a new one in the background. Nobody waits.', 'srv'],
+  ['A lock in Redis', 'With many servers: SET lock:home 1 NX EX 10. Only one of them gets it. It ends by itself after 10 seconds, in case the owner crashes.', 'dns'],
+]} />
+
+<StaleLab />
+
+```java
+LoadingCache<Long, Product> products = Caffeine.newBuilder()
+    .maximumSize(10_000)
+    .refreshAfterWrite(Duration.ofMinutes(1))   // old copy stays in use meanwhile
+    .expireAfterWrite(Duration.ofMinutes(5))    // but never older than this
+    .build(id -> repository.load(id));
+```
+
+A quieter cousin: people ask for something that **doesn’t exist**, such as product 999999. The database finds nothing, so nothing is stored, and each request goes all the way through. Store “there’s no such thing” too, with a short TTL.
+
+## When it’s full
+
+Memory ends at some point. Then something has to go, and you decide what:
+
+| Redis policy | What it throws out |
+|---|---|
+| `noeviction` | Nothing. Writing fails with an error |
+| `allkeys-lru` | What hasn’t been used for the longest time |
+| `allkeys-lfu` | What’s used least often |
+| `volatile-ttl` | Of the keys with a TTL, what would end soonest |
+
+For a plain cache, Redis itself suggests `allkeys-lru` if you have no reason for another one. Set `maxmemory` too. On 64-bit machines there’s no limit by default, so Redis grows until the machine runs out.
+
+Two warnings. The `volatile-` policies only touch keys that have a TTL. If none have one, they behave like `noeviction`. And if you also keep things in the same Redis that must **not** vanish, such as sessions or a job queue, put them in another one. A cache may forget. Those may not.
+
+## Inside your app, or next to it?
+
+<Grid items={[
+  ['In the app’s memory', 'you', ['Caffeine, or a map with a limit', 'The fastest there is, no network', 'Each server has its own copy, and they differ', 'Empty after each release']],
+  ['A shared one', 'dns', ['Redis, Valkey or Memcached', 'One copy for all servers', 'Costs a round trip', 'One more thing that can be down']],
+]} />
+
+Copies that differ are easy to see: you change a price, press reload a few times, and it jumps back and forth, depending on the server you reach. That’s fine for a list of countries. For prices it’s confusing.
+
+### What’s inside must stay readable
+
+During a release, old and new code run side by side and read the same cache. If the new version stores a field the old one doesn’t understand, the old one crashes. Treat stored values like an API. If the shape changes, put a version in the key: `product:v2:7`.
+
+Put **everything that changes the answer** into the key: the language, the currency, and the user, if the answer is personal. If you forget the user, one customer sees another customer’s orders. It’s the worst cache mistake there is.
+
+## When the cache is down
+
+It’s only a cache, so it may fail, right? Two things have to be true for that:
+
+- **The app works without it.** An error from Redis counts as a miss, and there’s a short [timeout](/networks/resilience). Waiting 5 seconds for a cache makes no sense if the database answers in 20 ms.
+- **The database survives the rush.** With a hit rate of 99%, it’s built for one hundredth of the traffic. So limit how many requests may go through at once, and turn the rest away.
+
+If you can’t say yes to the second one, the cache is no longer an extra. Your system depends on it, and you should run it that way: with a copy that can take over, and with alarms. Amazon’s advice is to test under load **with the cache switched off**. Then you know.
+
+The same rush comes after a restart, when the cache is empty. Fill it with the most wanted entries before you send all the traffic.
+
+<Note>
+**A good first cache:** cache-aside, a TTL with a random bit, a size limit, delete after the commit, one fetch at a time, and a chart of the hit rate.
+</Note>
+
+## In Spring
+
+```java
+@Cacheable(cacheNames = "products", key = "#id", sync = true)
+public Product product(long id) { return repository.load(id); }
+
+@CacheEvict(cacheNames = "products", key = "#p.id")
+public void change(Product p) { repository.save(p); }
+```
+
+```
+spring.cache.redis.time-to-live=60s
+```
+
+Set that last line. By default, entries in Redis never end.
+
+Like `@Transactional`, these annotations work from the outside only. If a method calls `product(7)` on its **own** class, the cache is skipped.
+
+## See it yourself
+
+```
+# with Redis on your machine (docker run -p 6379:6379 redis)
+redis-cli SET price:7 500 EX 60
+redis-cli TTL price:7
+redis-cli SET lock:home 1 NX EX 10    # OK, you've got the lock
+redis-cli SET lock:home 1 NX EX 10    # (nil), somebody has it
+
+# how well does the cache work?
+redis-cli INFO stats | grep keyspace
+```
+
+The hit rate is hits ÷ (hits + misses). Then open your own project and look for two things: an entry without a TTL, and a map used as a cache without a limit.
+
+## Say it in an interview
+
+<Say>
+“I’d use cache-aside: read the cache, on a miss read the database and store the result with a TTL. On a write I update the database first, and after the commit I delete the key. Deleting is safer than updating, because two writers can arrive in a different order.
+
+A small race is left, where a slow reader stores an old value after the delete. The TTL limits it, or I use versions.
+
+For a busy key I prevent a stampede: one request loads, the others wait or get the old value. I add jitter to the TTLs, set a memory limit with LRU, and put everything the answer depends on in the key.
+
+And I plan for the cache being down. At a 99% hit rate the database would suddenly get a hundred times the reads, so I limit what goes through.”
+</Say>
+
+## Check yourself
+
+<Q q="The hit rate falls from 99% to 98%. Is that a problem?">For the database it’s twice the load: 2 of 100 reads get through and not 1. Find out why.</Q>
+<Q q="Why delete the key after a change, and not write the new value into it?">Two writers can reach the cache in another order than the database. Then the older value stays. Two deletes give the same result in any order.</Q>
+<Q q="You delete the key first and then update the database. What can go wrong?">Someone reads in between, finds nothing, fetches the old value and stores it. It stays there after your update.</Q>
+<Q q="At exactly 9:00 each day the database is overloaded for a few seconds. The cache is filled at 8:00 with a TTL of one hour. What happened?">All entries ran out together, and everybody fetched at once. Add a random bit to the TTL, and let one request load each key.</Q>
+<Q q="A customer sees another customer’s basket. Where do you look first?">At the cache key. It probably lacks the user’s id. Then at the CDN, in case it stores personal answers.</Q>
+<Q q="Redis is down. Your app shows errors, although the database is fine. What’s missing?">An error from the cache should count as a miss, with a short timeout. And the number of requests to the database needs a limit, or it goes down next.</Q>

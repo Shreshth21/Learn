@@ -1,0 +1,47 @@
+---
+/** Lab for networks/tcp-udp: shoot down packets and see how each side copes. Rules in src/labs/tcp.ts. */
+import Lab from '../Lab.astro'
+import { ICONS } from '../../draw/icons'
+import { box, onLeft } from '../../draw/iso'
+const cube = box(-1, -1, -1, 2, 2, 2) + onLeft(-1, 1, 1, '<text x="1" y="1.620" font-size="1.850" class="num">0</text>')
+---
+<Lab name="tcp" lesson="networks/tcp-udp" how="Tap a packet to destroy it. Usually the sender finds out fast. Find a loss it can only notice by waiting."
+  first="Six packets are ready. Press send, then tap one on its way." cap="Slowed down a lot. Real TCP numbers bytes, not packets, and also limits how much it sends at once. Newer systems have extra tricks to notice a lost last packet sooner.">
+  <div slot="stage" class="st">
+    <svg class="iso you end l" viewBox="-34 -34 68 66" aria-hidden="true" set:html={ICONS.laptop} /><svg class="iso srv end r" viewBox="-34 -34 68 66" aria-hidden="true" set:html={ICONS.server} />
+    <p class="nm l">Sender</p><p class="nm r">Receiver</p>
+    <div class="lane a" /><div class="lane b" data-lane-b />
+    <div data-air></div>
+    <template data-data><button type="button" class="fly data"><svg class="iso you" viewBox="-18.500 -21 37 42" aria-hidden="true" set:html={cube} /></button></template>
+    <template data-ack><button type="button" class="fly ack"><span /></button></template>
+  </div>
+  <div class="gauges" data-gauges>
+    <p>Repeated ACKs<span class="pips" data-pips><i /><i /><i /></span></p>
+    <p>Clock<span class="clock"><i data-clock /></span></p>
+  </div>
+  <div class="tray"><p>What the app has</p><ol data-tray>{[1, 2, 3, 4, 5, 6].map((n) => <li>{n}</li>)}</ol></div>
+  <div class="keys"><button type="button" class="btn" data-go>Send 6 packets</button><button type="button" class="btn quiet" data-pause disabled>Pause</button><span class="pair fix" role="group" aria-label="Protocol"><button type="button" aria-pressed="true" data-mode="tcp">TCP</button><button type="button" aria-pressed="false" data-mode="udp">UDP</button></span></div>
+</Lab>
+<style>
+  .st { height: 220px; }
+  .end { position: absolute; width: 82px; top: 70px; } .end.l { left: 6px; } .end.r { right: 6px; } .nm { position: absolute; top: 44px; margin: 0; font-size: 14.5px; font-weight: 600; color: var(--text); width: 90px; text-align: center; line-height: 1.2; } .nm.l { left: 0; } .nm.r { right: 0; }
+  .lane { position: absolute; left: 90px; right: 90px; height: 9px; border-radius: 5px; background: #121315; } .lane.a { top: 78px; } .lane.b { top: 160px; } .st:global(.udp) .lane.b { opacity: 0; }
+  :global(.fly) { position: absolute; left: 0; top: 0; width: 54px; height: 60px; padding: 0; border: 0; background: none; display: grid; place-items: center; will-change: transform; touch-action: none; }
+  :global(.fly svg) { width: 40px; height: auto; } :global(.fly .num) { fill: #0c1622; font-family: var(--display); font-weight: 700; text-anchor: middle; }
+  :global(.fly.again::after) { content: 'again'; position: absolute; top: -15px; font-size: 13px; font-weight: 650; color: var(--you-t); }
+  :global(.fly.ack span) { background: var(--srv); box-shadow: 0 4px 0 #256c4b; color: var(--ink); border-radius: 7px; font-size: 13.5px; font-weight: 650; line-height: 1.1; padding: 6px 7px 7px; white-space: nowrap; }
+  :global(.fly.queued) { pointer-events: none; } :global(.boom) { position: absolute; left: 0; top: 0; width: 54px; height: 60px; pointer-events: none; }
+  :global(.boom path) { stroke: var(--bad); stroke-width: 5; stroke-linecap: round; fill: none; }
+  @media (hover: hover) and (pointer: fine) { :global(.fly:not(.queued):hover svg), :global(.fly:not(.queued):hover span) { transform: scale(1.1); } } :global(.fly svg), :global(.fly span) { transition: transform 120ms var(--out); }
+  .gauges { display: grid; grid-template-columns: auto 1fr; gap: 6px 24px; margin-bottom: 14px; } .gauges:global(.off) { opacity: 0.35; }
+  .gauges p, .tray p { margin: 0; font-size: 15px; color: var(--mute); line-height: 1.4; }
+  .pips { display: flex; gap: 5px; margin-top: 7px; } .pips i { width: 22px; height: 12px; border-radius: 4px; background: var(--pit); transition: background-color 160ms; } .pips i:global(.on) { background: var(--srv); }
+  .clock { display: block; height: 12px; border-radius: 4px; background: var(--pit); margin-top: 7px; overflow: hidden; } .clock i { display: block; height: 100%; background: var(--dns); transform-origin: left; transform: scaleX(0); } .clock i:global(.low) { background: var(--bad); }
+  .tray { margin-bottom: 18px; } ol { list-style: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 7px 0 0; padding: 0; max-width: 460px; }
+  li { margin: 0; height: 34px; border-radius: 7px; background: var(--pit); color: #8e9197; font: 700 16px/34px var(--display); text-align: center; transition: background-color 160ms, color 160ms; } li:global(.in) { background: var(--srv); color: var(--ink); } li:global(.held) { background: none; box-shadow: inset 0 0 0 2px var(--srv); color: var(--srv-t); } li:global(.gone) { box-shadow: inset 0 0 0 2px var(--bad-s); color: var(--bad); text-decoration: line-through; }
+  @media (min-width: 700px) { .st { height: 262px; } .end { width: 126px; top: 74px; } .end.l { left: 24px; } .end.r { right: 24px; } .nm { top: 46px; width: 174px; font-size: 16px; } .lane { left: 166px; right: 166px; } .lane.a { top: 92px; } .lane.b { top: 188px; } :global(.fly svg) { width: 48px; } :global(.fly.ack span) { font-size: 15px; padding: 7px 10px 8px; } }
+</style>
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('tcp', () => import('../../labs/tcp.ui'))
+</script>

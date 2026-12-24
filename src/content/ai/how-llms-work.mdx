@@ -11,6 +11,7 @@ sources:
   - ['Kalai et al.: why language models hallucinate', 'https://arxiv.org/abs/2509.04664']
   - ['Hugging Face: how text is generated', 'https://huggingface.co/docs/transformers/generation_strategies']
 ---
+import GuessLab from '../../components/labs/GuessLab.astro'
 
 <Walk label="A model writing an answer word by word" h={230}
   nodes={{ you: [54, 120, 'Your text', 'chat', 'you'], m: [180, 120, 'Model', 'brain', 'srv'], out: [306, 120, 'Next word', 'file', 'dns'] }}
@@ -51,6 +52,8 @@ The numbers that get adjusted are called **parameters** or **weights**. After tr
   ['Training', 'dns', ['Finds the numbers', 'Weeks or months on many GPUs', 'Done by the company that makes the model']],
   ['Inference', 'srv', ['Uses the numbers to answer', 'Seconds', 'Happens every time you send something']],
 ]} />
+
+<GuessLab />
 
 **GPUs** are used for both, because the work is mostly multiplying huge tables of numbers, and a GPU does thousands of those at once.
 

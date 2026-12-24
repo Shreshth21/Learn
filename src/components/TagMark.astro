@@ -1,0 +1,8 @@
+---
+/** Full block, half block, outline: real world, a bit of both, theory. The shape says it, not the colour. */
+import type { Tag } from '../sections'
+interface Props { tag: Tag | null }
+const { tag } = Astro.props
+---
+<svg class="tm" viewBox="0 0 14 14" aria-hidden="true">{tag === 'work' ? <rect x="1" y="1" width="12" height="12" rx="2.500" fill="currentColor" /> : tag === 'both' ? <><rect x="1.750" y="1.750" width="10.500" height="10.500" rx="2" fill="none" stroke="currentColor" stroke-width="1.500" /><path d="M2 7h10v3.500a1.700 1.700 0 0 1-1.700 1.700H3.700A1.700 1.700 0 0 1 2 10.500z" fill="currentColor" /></> : tag === 'book' ? <rect x="1.750" y="1.750" width="10.500" height="10.500" rx="2" fill="none" stroke="currentColor" stroke-width="1.500" /> : <circle cx="7" cy="7" r="2" fill="currentColor" />}</svg>
+<style>.tm { width: 13px; height: 13px; flex: none; }</style>

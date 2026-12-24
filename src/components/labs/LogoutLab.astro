@@ -1,0 +1,12 @@
+---
+/** Lab for networks/auth. Rules in src/labs/logout.ts, picture in src/labs/logout.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/logout.ui'
+---
+<Play name="logout" lesson="networks/auth" ui={ui}
+  how="You have a copy of someone’s login. See how long it’s worth something, with a session and with a token."
+  cap="The token lives for 15 minutes here. Real ones are often just as short, and a second token, the refresh token, fetches new ones." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('logout', () => import('../../labs/logout.ui'))
+</script>

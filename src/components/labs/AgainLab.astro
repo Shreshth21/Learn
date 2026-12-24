@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/messaging. Rules in src/labs/again.ts, picture in src/labs/again.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/again.ui'
+---
+<Play name="again" lesson="dbms/messaging" ui={ui}
+  how="A worker reads orders from a log and takes books from the stock. A bookmark says how far it got. Crash it at the wrong moment."
+  cap="One worker and one partition. In Kafka, the bookmark is called the offset." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('again', () => import('../../labs/again.ui'))
+</script>

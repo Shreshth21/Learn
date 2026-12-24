@@ -1,0 +1,12 @@
+---
+/** Lab for networks/resilience. Rules in src/labs/storm.ts, picture in src/labs/storm.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/storm.ui'
+---
+<Play name="storm" lesson="networks/resilience" ui={ui}
+  how="A page calls the shop, the shop calls payment, payment asks the database. When a call fails, each of them can try again."
+  cap="The worst case: every single call fails. With a wait between the tries it takes longer, but it’s just as many." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('storm', () => import('../../labs/storm.ui'))
+</script>

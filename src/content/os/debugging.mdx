@@ -11,7 +11,9 @@ sources:
   - ['Linux manual: iostat', 'https://man7.org/linux/man-pages/man1/iostat.1.html']
   - ['Linux kernel: pressure stall information', 'https://docs.kernel.org/accounting/psi.html']
   - ['Brendan Gregg: the USE method', 'https://www.brendangregg.com/usemethod.html']
+  - ['JEP 444: seeing virtual threads', 'https://openjdk.org/jeps/444']
 ---
+import SlowLab from '../../components/labs/SlowLab.astro'
 
 <Walk label="Checking the four resources of a slow server" h={260}
   nodes={{ s: [180, 50, 'Slow server', 'server', 'bad'], c: [48, 170, 'CPU', 'cpu', 'srv'], m: [136, 170, 'Memory', 'ram', 'srv'], d: [224, 170, 'Disk', 'disk', 'srv'], n: [312, 170, 'Network', 'router', 'srv'] }}
@@ -30,6 +32,8 @@ For each resource, ask three questions. This is the **USE method**:
   ['Saturation', 'dns', ['Is work queueing up for it?']],
   ['Errors', 'bad', ['Is something failing?']],
 ]} />
+
+<SlowLab />
 
 Queues matter more than busyness. A CPU at 95% with no queue is well used. A CPU at 95% with 40 threads waiting is a problem.
 
@@ -97,11 +101,14 @@ top -H -p <pid>
 # its number in hex
 printf '%x\n' <thread id>
 
-# what is every thread doing?
+# what is every ordinary thread doing?
 jstack <pid> > dump.txt
+
+# using virtual threads? jstack leaves them out
+jcmd <pid> Thread.dump_to_file -format=json dump.json
 ```
 
-Search the dump for `nid=0x` followed by that hex number. (Newer Java versions print it as a plain decimal number.) Take **three dumps, ten seconds apart**. A thread at the same place in all three is stuck or very slow.
+Search `dump.txt` for `nid=0x` followed by that hex number. (Newer Java versions print it as a plain decimal number.) Take **three dumps, ten seconds apart**. A thread at the same place in all three is stuck or very slow.
 
 <Grid items={[
   ['Many BLOCKED', 'bad', ['They want a lock someone holds', 'Find who holds it, and what it’s doing']],

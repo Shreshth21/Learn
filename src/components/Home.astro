@@ -1,12 +1,10 @@
 ---
-/** The way back to the list of courses. `icon` shows only the house, for tight spaces. */
+/** The way back to the big picture. `icon` shows only the cube, for tight spaces. */
 interface Props { icon?: boolean }
 const { icon } = Astro.props
 ---
-<a class:list={['tohome', icon && 'icon']} href="/" aria-label={icon ? 'All courses' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H14v-6h-4v6H4.5a.5.5 0 0 1-.5-.5z" /></svg>{!icon && 'All courses'}</a>
+<a class:list={['tohome', icon && 'icon']} href="/" aria-label={icon ? 'Learn, all courses' : undefined}><svg viewBox="3 2 26 28" aria-hidden="true"><path fill="var(--you)" d="M16 3.500l11.500 6.600L16 16.800 4.500 10.100z" /><path fill="#6a6e76" d="M4.500 10.100L16 16.800v12L4.500 22.200z" /><path fill="#43464c" d="M27.500 10.100L16 16.800v12l11.500-6.600z" /></svg>{!icon && 'Learn'}</a>
 <style>
-  .tohome { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; color: var(--mute); font-size: 15px; font-weight: 600; line-height: 1.35; text-decoration: none; }
-  .tohome:hover { color: var(--text); }
-  .icon { width: 44px; justify-content: center; color: var(--text); }
-  svg { width: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .tohome { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: -0.02em; line-height: 1; text-decoration: none; }
+  .icon { width: 44px; justify-content: center; flex: none; } svg { width: 23px; flex: none; }
 </style>

@@ -1,13 +1,55 @@
 ---
+/** A question you answer before you see the answer. Without JavaScript it's a plain fold-out. */
 interface Props { q: string }
 const id = 'q-' + Astro.props.q.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
 ---
-<details id={id}><summary>{Astro.props.q}</summary><div><slot /></div></details>
+<details id={id} class="q">
+  <summary><span class="st" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path class="yes" d="M6 12.500l4 4 8-9" /><path class="no" d="M7 12h10" /></svg></span><span>{Astro.props.q}</span></summary>
+  <form hidden data-try><label class="vh" for={`${id}-a`}>Your answer</label><textarea id={`${id}-a`} rows="2" placeholder="A few words is enough"></textarea><button class="btn">Show the answer</button></form>
+  <p class="mine" hidden data-mine></p>
+  <div data-answer><slot /></div>
+  <p class="rate" hidden data-rate><button type="button" class="btn quiet" data-had="1">I had it</button><button type="button" class="btn quiet" data-had="0">Not yet</button></p>
+</details>
 <style>
-  details { border-bottom: 1px solid var(--line); }
-  summary { color: var(--text); font-weight: 600; cursor: pointer; line-height: 1.4; padding: 14px 30px 14px 0; position: relative; list-style: none; }
-  summary::-webkit-details-marker { display: none; }
-  summary::after { content: ''; position: absolute; right: 6px; top: 19px; width: 8px; height: 8px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-  details[open] summary::after { transform: rotate(225deg); top: 23px; }
-  div :global(p) { margin-bottom: 14px; }
+  .q { background: var(--stage); border-radius: 12px; margin: 0 0 8px; }
+  summary { display: grid; grid-template-columns: 26px 1fr; gap: 14px; align-items: start; color: var(--text); font-weight: 600; cursor: pointer; line-height: 1.4; padding: 16px 18px; list-style: none; border-radius: 12px; } summary::-webkit-details-marker { display: none; }
+  .st { width: 24px; height: 24px; border-radius: 7px; background: #43464c; box-shadow: 0 3px 0 #17181a; color: var(--ink); display: grid; place-items: center; } .st .i { width: 18px; height: 18px; stroke-width: 2.800; } .st path { opacity: 0; }
+  .q[data-had='1'] .st { background: var(--you); box-shadow: 0 3px 0 var(--you-d); } .q[data-had='1'] .yes { opacity: 1; } .q[data-had='0'] .no { opacity: 1; stroke: var(--text); }
+  form, .mine, .rate, .q > div { margin: 0; padding: 0 18px 18px 58px; }
+  textarea { display: block; width: 100%; min-height: 76px; resize: vertical; border: 0; border-radius: 10px; background: var(--pit); color: var(--text); padding: 12px 14px; font-size: 16.5px; line-height: 1.5; margin-bottom: 12px; field-sizing: content; } textarea::placeholder { color: var(--mute); }
+  .q > div :global(p) { margin: 0; } .q[data-armed]:not(.shown) > div { display: none; }
+  .mine { color: var(--mute); font-size: 16px; padding-bottom: 12px; } .mine:not([hidden])::before { content: 'You said: '; color: var(--text2); }
+  .rate { display: flex; gap: 10px; } .rate[hidden] { display: none; }
+  @media (max-width: 480px) { form, .mine, .rate, .q > div { padding-left: 18px; } }
+  @media (hover: hover) and (pointer: fine) { summary:hover { background: var(--surface); } }
 </style>
+<script>
+  const page = location.pathname.replace(/^\/|\.html$|\/$/g, ''), KEY = 'learn:checks'
+  const read = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { return {} } }
+  const qs = [...document.querySelectorAll<HTMLDetailsElement>('details.q')], score = document.querySelector<HTMLElement>('[data-score]')
+  const tally = () => { const n = qs.filter((q) => q.dataset.had === '1').length, seen = qs.filter((q) => q.dataset.had).length; if (score && seen) score.textContent = n === qs.length ? `All ${n}. You know this one.` : `${n} of ${qs.length} so far.` }
+  const show = (q: HTMLDetailsElement) => {
+    const said = q.querySelector('textarea')!.value.trim(), mine = q.querySelector<HTMLElement>('[data-mine]')!
+    q.classList.add('shown'); q.querySelector<HTMLElement>('[data-try]')!.hidden = true; q.querySelector<HTMLElement>('[data-rate]')!.hidden = false
+    mine.textContent = said; mine.hidden = !said
+  }
+  const saved = read()
+  qs.forEach((q, i) => {
+    q.dataset.armed = ''; q.querySelector<HTMLElement>('[data-try]')!.hidden = false
+    const was = saved[`${page}#${q.id}`]; if (was !== undefined) q.dataset.had = String(was)
+    q.querySelector('form')!.addEventListener('submit', (e) => { e.preventDefault(); show(q); q.querySelector<HTMLElement>('[data-had]')!.focus({ preventScroll: true }) })
+    q.querySelectorAll<HTMLElement>('[data-rate] button').forEach((b) => b.addEventListener('click', () => {
+      q.dataset.had = b.dataset.had!
+      try { localStorage.setItem(KEY, JSON.stringify({ ...read(), [`${page}#${q.id}`]: Number(b.dataset.had) })) } catch { /* private mode */ }
+      tally()
+      q.querySelector<HTMLElement>('[data-rate]')!.hidden = true
+      const next = qs.slice(i + 1).find((o) => !o.dataset.had)
+      if (next) { next.open = true; next.querySelector('summary')!.focus({ preventScroll: true }) } else q.querySelector('summary')!.focus({ preventScroll: true })
+    }))
+    q.addEventListener('toggle', () => { if (!q.open && q.classList.contains('shown')) { q.classList.remove('shown'); q.querySelector<HTMLElement>('[data-try]')!.hidden = false; q.querySelector<HTMLElement>('[data-rate]')!.hidden = true; q.querySelector<HTMLElement>('[data-mine]')!.hidden = true } })
+  })
+  tally()
+  // A link or a search result can point straight at a question. Then the answer is what they came for.
+  const reveal = () => { const t = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))); if (t instanceof HTMLDetailsElement) { t.open = true; if (t.matches('.q')) show(t); t.scrollIntoView() } }
+  addEventListener('hashchange', reveal); reveal()
+</script>

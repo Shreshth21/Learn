@@ -16,7 +16,9 @@ sources:
   - ['Kubernetes: Service types', 'https://kubernetes.io/docs/concepts/services-networking/service/']
   - ['Kubernetes: network policies', 'https://kubernetes.io/docs/concepts/services-networking/network-policies/']
   - ['Istio: architecture', 'https://istio.io/latest/docs/ops/deployment/architecture/']
+  - ['Kubernetes: Ingress NGINX is retired', 'https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/']
 ---
+import GateLab from '../../components/labs/GateLab.astro'
 
 <Walk label="Traffic in a typical VPC" h={262}
   nodes={{ net: [42, 120, 'Internet', 'cloud', 'mid'], lb: [140, 50, 'Balancer', 'split', 'dns'], nat: [140, 190, 'NAT', 'router', 'dns'], app: [232, 120, 'App', 'server', 'srv'], db: [318, 120, 'Database', 'db', 'lock'] }}
@@ -28,6 +30,8 @@ sources:
     { title: 'The app needs something outside', text: 'To call an outside API, it goes out through a NAT gateway. Replies come back the same way.', on: ['app', 'nat', 'net'], wires: ['app-nat', 'nat-net'], tone: 'srv', say: [[256, 206, 'Out: allowed', 'srv']] },
     { title: 'Nobody can start from outside', text: 'The NAT gateway only lets in replies. A stranger can’t use it to open a connection to the app.', on: ['net', 'nat'], wires: [], off: ['nat-net'], say: [[256, 206, 'In: not allowed', 'bad']] },
   ]} />
+
+<GateLab />
 
 ## The building blocks
 
@@ -160,6 +164,13 @@ The full name is `ai.<namespace>.svc.cluster.local`. Inside the same namespace, 
 ### Getting HTTP traffic in
 
 One load balancer per Service gets expensive. **Ingress** puts one entry point in front and routes by host and path. It’s still widely used, but its features are frozen, and Kubernetes now recommends its successor, the **Gateway API**.
+
+One thing is urgent. **Ingress NGINX**, the program behind Ingress in about half of all cloud setups, was retired in March 2026. It still runs, but gets no more security fixes. If a cluster of yours uses it, plan the move. This command shows whether it does:
+
+```
+kubectl get pods --all-namespaces \
+  --selector app.kubernetes.io/name=ingress-nginx
+```
 
 ### Who may talk to whom?
 

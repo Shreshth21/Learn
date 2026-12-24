@@ -15,6 +15,8 @@ sources:
   - ['Linux source: TCP constants', 'https://github.com/torvalds/linux/blob/master/include/net/tcp.h']
 ---
 
+import TcpLab from '../../components/labs/TcpLab.astro'
+
 <Walk label="TCP recovering a lost packet" h={170}
   nodes={{ you: [46, 105, 'Sender', 'laptop', 'you'], srv: [314, 105, 'Receiver', 'server', 'srv'] }}
   wires={['you-srv']}
@@ -25,6 +27,8 @@ sources:
     { title: 'Piece 2 is sent again', text: 'Only the missing piece goes again.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', say: [[180, 62, '2', 'you']] },
     { title: 'The program gets 1, 2, 3', text: 'In order, with nothing missing. The app never knew there was a problem, only a short delay.', on: ['srv'], say: [[232, 40, '1', 'srv'], [272, 40, '2', 'srv'], [312, 40, '3', 'srv']] },
   ]} />
+
+<TcpLab />
 
 IP only promises to try. Packets can be lost, repeated, damaged or arrive out of order. The **transport layer** sits on top and decides what to do about that. There are two classic choices.
 

@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/migrations. Rules in src/labs/rename.ts, picture in src/labs/rename.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/rename.ui'
+---
+<Play name="rename" lesson="dbms/migrations" ui={ui}
+  how="The site is running, and the running code uses the column. Every step has to suit the code that’s live at that moment."
+  cap="A release takes a while in real life, and for that time the old and the new version run side by side. So each step has to suit both." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('rename', () => import('../../labs/rename.ui'))
+</script>

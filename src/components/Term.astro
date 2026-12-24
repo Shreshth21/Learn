@@ -4,8 +4,10 @@ import type { Tone } from '../tones'
 interface Props { lines: (string | [Tone, string])[]; cap?: string }
 const { lines, cap } = Astro.props
 ---
-<figure class="fig"><div class="w mono">{lines.map((l) => l === '---' ? <hr /> : Array.isArray(l) ? <div class={l[0]}>{l[1]}</div> : <div>{l || ' '}</div>)}</div>{cap && <figcaption class="cap">{cap}</figcaption>}</figure>
+<figure class="fig"><div class="w mono">{lines.map((l) => l === '---' ? <hr /> : Array.isArray(l) ? <div class={l[0]}>{l[1]}</div> : <div>{l || ' '}</div>)}</div>{cap && <figcaption class="cap">{cap}</figcaption>}</figure>
 <style>
-  .w { font: 400 13.5px/1.7 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; font-variant-ligatures: none; font-feature-settings: 'calt' 0; }
-  hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+  .fig { padding: 0; overflow: hidden; } .w { background: var(--pit); padding: 18px; } .cap { padding: 14px 18px 16px; margin: 0; }
+  .w { font: 400 13.5px/1.75 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; font-variant-ligatures: none; font-feature-settings: 'calt' 0; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+  @media (min-width: 1000px) { .w { padding: 24px 26px; font-size: 14.5px; } .cap { padding: 14px 26px 18px; } }
 </style>

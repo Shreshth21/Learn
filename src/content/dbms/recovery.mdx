@@ -11,6 +11,7 @@ sources:
   - ['PostgreSQL: continuous archiving and point-in-time recovery', 'https://www.postgresql.org/docs/current/continuous-archiving.html']
   - ['Mohan et al.: ARIES (1992)', 'https://doi.org/10.1145/128765.128770']
 ---
+import WalLab from '../../components/labs/WalLab.astro'
 
 <Walk label="The write-ahead log saving a commit" h={260}
   nodes={{ m: [60, 120, 'Memory', 'ram', 'dns'], l: [300, 60, 'Log', 'book', 'lock'], t: [300, 180, 'Table file', 'disk', 'srv'] }}
@@ -22,6 +23,8 @@ sources:
     { title: 'Power failure', text: 'The memory is gone, and with it the changed page.', on: ['l', 't'], say: [[60, 50, 'empty', 'bad'], [180, 226, 'on disk: 100', 'mid']] },
     { title: 'Restart: replay the log', text: 'The database reads the log and repeats what’s missing. The balance is 50 again.', on: ['l', 't', 'm'], wires: ['m-l', 'm-t'], tone: 'srv', say: [[180, 226, 'balance 50', 'srv']] },
   ]} />
+
+<WalLab />
 
 This is **write-ahead logging** (WAL): a change must be in the log on disk **before** the changed page may be written to the table file.
 
@@ -100,7 +103,7 @@ For that you need **backups**.
 
 The last one is **point-in-time recovery** (PITR). Someone deletes a table at 14:32? Restore the copy from last night and replay the log until 14:31.
 
-Two terms for planning, often asked in design interviews:
+Two terms to settle before you plan backups:
 
 - **RPO** (recovery point objective): how much data may you lose? With a backup once a night, it’s up to a day.
 - **RTO** (recovery time objective): how long may it take until everything’s running again?

@@ -1,0 +1,12 @@
+---
+/** Lab for ai/inside-the-transformer. Rules in src/labs/look.ts, picture in src/labs/look.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/look.ui'
+---
+<Play name="look" lesson="ai/inside-the-transformer" ui={ui}
+  how="Attention with only two directions, so you can see it. Turn the question of “it” and watch which words answer."
+  cap="The arrows are made up, the formula is the real one: multiply question and key, then turn the results into shares, as in the lesson on sampling." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('look', () => import('../../labs/look.ui'))
+</script>

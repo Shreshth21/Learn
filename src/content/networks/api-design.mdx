@@ -1,0 +1,278 @@
+---
+n: 12
+title: Designing an API
+short: Names, errors, paging, safe retries, versions
+part: The web
+minutes: 35
+intro: An API is a promise to people you’ll never meet. Once they build on it, you can’t easily take anything back. This lesson is about the choices you don’t regret, and about the ones that cause double payments and missing orders.
+sources:
+  - ['RFC 9457: a standard format for errors', 'https://www.rfc-editor.org/rfc/rfc9457']
+  - ['Draft: the Idempotency-Key header', 'https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/']
+  - ['Stripe: idempotent requests', 'https://docs.stripe.com/api/idempotent_requests']
+  - ['Stripe: pagination', 'https://docs.stripe.com/api/pagination']
+  - ['GitHub: API versions', 'https://docs.github.com/en/rest/about-the-rest-api/api-versions']
+  - ['GitHub: breaking changes', 'https://docs.github.com/en/rest/about-the-rest-api/breaking-changes']
+  - ['RFC 9110: HTTP, with If-Match and 202', 'https://www.rfc-editor.org/rfc/rfc9110.html']
+  - ['RFC 9745: the Deprecation header', 'https://www.rfc-editor.org/rfc/rfc9745']
+  - ['RFC 8594: the Sunset header', 'https://www.rfc-editor.org/rfc/rfc8594']
+  - ['RFC 8259: JSON, on large numbers', 'https://www.rfc-editor.org/rfc/rfc8259#section-6']
+  - ['PostgreSQL: LIMIT and OFFSET', 'https://www.postgresql.org/docs/current/queries-limit.html']
+  - ['PostgreSQL: uniqueness checks', 'https://www.postgresql.org/docs/current/index-unique-checks.html']
+  - ['Spring: error responses', 'https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html']
+  - ['Spring: API versioning', 'https://docs.spring.io/spring-framework/reference/web/webmvc-versioning.html']
+  - ['GraphQL: performance', 'https://graphql.org/learn/performance/']
+---
+import PagingLab from '../../components/labs/PagingLab.astro'
+
+<Walk label="A payment is retried without charging twice" h={236}
+  nodes={{ app: [46, 120, 'App', 'phone', 'you'], api: [186, 120, 'Your API', 'server', 'srv'], db: [314, 56, 'Keys', 'db', 'srv'], bank: [314, 180, 'Payment', 'lock', 'mid'] }}
+  wires={['app-api', 'api-db', 'api-bank']}
+  steps={[
+    { title: 'Pay, with a key', text: 'The app makes up a random id for this one payment, and sends it along. That id is the idempotency key.', on: ['app', 'api'], wires: ['app-api'], tone: 'you', say: [[116, 50, 'POST /payments, key k7', 'you']] },
+    { title: 'Never seen k7 before', text: 'The server writes the key down, takes the money, and stores the answer next to the key.', on: ['api', 'db', 'bank'], wires: ['api-db', 'api-bank'], tone: 'srv', say: [[186, 22, 'k7 → 201, paid', 'srv']] },
+    { title: 'The answer gets lost', text: 'The train goes into a tunnel. The money is gone, but the app only sees a timeout. It can’t know what happened.', on: ['app', 'api'], wires: ['app-api'], tone: 'bad', dash: true, say: [[116, 50, 'timeout', 'bad']] },
+    { title: 'So it asks again', text: 'Same request, same key. That’s the whole trick: the app doesn’t have to know whether the first try worked.', on: ['app', 'api'], wires: ['app-api'], tone: 'you', say: [[116, 50, 'POST /payments, key k7', 'you']] },
+    { title: 'Same key, same answer', text: 'The server knows k7. It doesn’t charge again. It sends back the answer it stored the first time.', on: ['db', 'api', 'app'], wires: ['api-db', 'app-api'], tone: 'srv', say: [[116, 50, '201, paid. Charged once', 'srv']] },
+  ]} />
+
+<PagingLab />
+
+## Names and shapes
+
+The address names a **thing**, and the method says what to do with it. If you keep to that, people can guess most of your API.
+
+| Call | Meaning | Good answer |
+|---|---|---|
+| `GET /orders` | A list | 200 |
+| `POST /orders` | Make a new one | 201 and its address in `Location` |
+| `GET /orders/981` | One of them | 200, or 404 |
+| `PATCH /orders/981` | Change part of it | 200 |
+| `POST /orders/981/cancel` | An action that isn’t just a change to a field | 200 |
+
+The last line breaks the pure rule, and that’s fine. Cancelling may refund money and send a mail. An honest action is clearer than `PATCH {"status":"cancelled"}` with hidden effects.
+
+A few choices in the JSON save you pain later:
+
+<Hops items={[
+  ['Wrap lists in an object', '{"items": […]} and not a bare […]. Then there’s room to add “next page” one day.', 'srv'],
+  ['Send large ids as strings', 'JSON numbers are only safe up to 2⁵³ − 1. JavaScript rounds larger ones, so a 64-bit id silently turns into another one.', 'dns'],
+  ['Money as a whole number and a currency', '{"amount": 1999, "currency": "INR"} in paise. No fractions, no rounding.', 'srv'],
+  ['Times in UTC with a Z', '2026-03-01T09:30:00Z. A time without a zone means something else on each machine.', 'srv'],
+]} />
+
+## Errors a program can use
+
+`{"error": "Something went wrong"}` helps nobody. There’s a standard shape for errors, **problem details** (RFC 9457):
+
+<Term lines={[
+  ['bad', 'HTTP/1.1 409 Conflict'],
+  'Content-Type: application/problem+json',
+  '',
+  '{ "type": "https://api.example.com/errors/seat-taken",',
+  '  "title": "This seat is already booked",',
+  '  "status": 409,',
+  '  "detail": "Seat 12A was booked by someone else.",',
+  '  "seat": "12A" }',
+]} />
+
+`type` is for programs: it never changes, so code can check it. `title` and `detail` are for people. You may add fields of your own, such as `seat`. Never put a stack trace in there.
+
+The status code must be right too, because machines in the middle act on it. If a failed call answers 200 with an error inside, then retries, alarms and caches all believe it worked.
+
+| The caller wants to know | You say |
+|---|---|
+| Should I fix my request? | 400 or 422, and name **every** wrong field at once |
+| Did somebody get there first? | 409 |
+| Should I try again later? | 429 or 503, with `Retry-After` |
+| Is it your fault? | 500, with an id they can send to your support |
+
+In Spring, `ProblemDetail` is this format. Set `spring.mvc.problemdetails.enabled=true` for the built-in errors, and add your own:
+
+```java
+@ExceptionHandler(SeatTaken.class)
+ProblemDetail seatTaken(SeatTaken e) {
+    var p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    p.setType(URI.create("https://api.example.com/errors/seat-taken"));
+    p.setProperty("seat", e.seat());
+    return p;
+}
+```
+
+## Long lists, page by page
+
+Nobody wants a million orders in one answer. There are two ways to cut a list into pages, and one of them loses things.
+
+**Offset:** “skip 3, give me 3”. It’s easy, and it counts from the top each time. But the top moves:
+
+<Term lines={[
+  ['you', 'page 1:  GET /orders?offset=0&limit=3'],
+  '         106  105  104',
+  ['dns', '… somebody places order 107 …'],
+  ['you', 'page 2:  GET /orders?offset=3&limit=3'],
+  ['bad', '         104  103  102      104 again'],
+]} cap="Everything moved down by one, so 104 shows up twice. If an order had been deleted instead, one would have been skipped." />
+
+**Cursor:** “give me 3 after order 104”. It remembers the last thing it saw, and not a position:
+
+<Term lines={[
+  ['you', 'page 2:  GET /orders?after=104&limit=3'],
+  ['srv', '         103  102  101'],
+]} />
+
+| | Offset | Cursor |
+|---|---|---|
+| New rows arrive while you page | Repeats or gaps | Still right |
+| Page 5,000 | Slow. The database has to work through all skipped rows | As fast as page 1, with an index |
+| “Jump to page 12” | Easy | Not possible |
+| Good for | A small admin table | Feeds, exports, anything other programs read |
+
+If you sort by time, two orders can share a time. Then add the id, so the order is always clear, and compare both:
+
+```sql
+SELECT id, created_at, total FROM orders
+WHERE (created_at, id) < (:lastTime, :lastId)
+ORDER BY created_at DESC, id DESC
+LIMIT 21;   -- asked for 20. A 21st row means there is a next page
+```
+
+Turn the last time and id into one text that callers just hand back, `"next": "MjAyNi0wMy0wMXwxMDQ"`. If they can’t read it, they don’t build on what’s inside, and you may change it later. And always set a **largest page size**. Stripe allows 1 to 100 per page and gives 10 if you don’t say.
+
+## Safe retries in detail
+
+The picture at the top is the idea. On the server it’s one table, and a few cases you have to decide:
+
+<Hops items={[
+  ['A new key', 'Do the work, and store the answer with the key.', 'srv'],
+  ['A known key, already finished', 'Send the stored answer. Don’t do the work again.', 'srv'],
+  ['A known key, still running', 'Somebody retried too soon. Answer 409, and they can ask again in a moment.', 'dns'],
+  ['A known key, but another body', 'A bug in the caller. Answer 422. Never return the answer to a different question.', 'bad'],
+  ['No key at all', 'If this call needs one, answer 400.', 'bad'],
+]} />
+
+The important part: **write down the key and do the work in the same transaction**. Otherwise a crash in between leaves you with one and not the other.
+
+```java
+@Transactional
+public Order create(String customerId, String key, NewOrder body) {
+    int fresh = jdbc.sql("""
+            INSERT INTO idempotency_keys (customer_id, key, body_hash)
+            VALUES (:c, :k, :h) ON CONFLICT DO NOTHING""")
+        .param("c", customerId).param("k", key).param("h", hash(body))
+        .update();
+    if (fresh == 0) return storedAnswer(customerId, key, body); // checks the hash
+    Order order = orders.save(new Order(customerId, body));
+    storeAnswer(customerId, key, order);
+    return order;
+}
+```
+
+This works because the key is **unique** in the table. If two copies of the request arrive at the same moment, PostgreSQL lets the second INSERT wait until the first transaction ends. A check with SELECT first would let both through. You’ve met that mistake in [race conditions](/os/races-and-locks).
+
+Three details people forget:
+
+- Keep keys **per customer**. Otherwise one customer could guess a key and get someone else’s answer.
+- Delete old keys at some point, and say when. Stripe keeps them for at least 24 hours.
+- A transaction only covers **your** database. If the work includes a call to a payment company, send them a key as well.
+
+The header is called `Idempotency-Key`. It’s widely used, although its standard is still a draft in December 2026.
+
+## Two people edit the same order
+
+Asha and Ravi both open order 981. Asha changes the address, Ravi changes the phone number, and both save. Whoever saves last wipes out the other. This is the **lost update**, and HTTP has an answer to it:
+
+<Seq actors={[['Ravi', 'you'], ['API', 'srv']]} msgs={[
+  [0, 1, 'GET /orders/981', '', 'you'],
+  [1, 0, '200, ETag "v3"', 'You have version 3', 'srv'],
+  { bar: 'Meanwhile Asha saves. The order is now v4', tone: 'dns' },
+  [0, 1, 'PUT /orders/981', 'If-Match: "v3"', 'you'],
+  [1, 0, '412 Precondition Failed', 'It changed. Load it again', 'bad'],
+]} cap="“Save this, but only if it’s still the version I saw.”" />
+
+On the server this is a version column: `UPDATE … SET version = 4 WHERE id = 981 AND version = 3`. If zero rows changed, answer 412. In JPA, `@Version` does the check for you.
+
+## Work that takes a while
+
+A report that needs two minutes shouldn’t hold a connection open for two minutes. Something in between will give up first. Answer at once, and let them ask how it’s going:
+
+<Seq actors={[['Client', 'you'], ['API', 'srv']]} msgs={[
+  [0, 1, 'POST /reports', '', 'you'],
+  [1, 0, '202 Accepted', 'Location: /reports/77', 'srv'],
+  [0, 1, 'GET /reports/77', 'a few seconds later', 'you'],
+  [1, 0, '200, "status": "done"', 'With a link to the file', 'srv'],
+]} cap="202 means “I’ve got it, but it isn’t done”. It promises nothing about how it ends." />
+
+## Changing it later
+
+Some changes are safe, and some break people you can’t call:
+
+<Grid items={[
+  ['Safe to add', 'srv', ['A new endpoint', 'A new field in an answer', 'A new optional parameter']],
+  ['Breaks someone', 'bad', ['Removing or renaming a field', 'A new required parameter', 'Changing the type of a field', 'Stricter checks on old input']],
+]} />
+
+Adding a field is only safe if callers ignore what they don’t know. Say so in your docs, and do the same when you’re the caller.
+
+So the best version number is the one you never need. When you do need one, there are two common places for it:
+
+| | In the path, `/v2/orders` | In a header |
+|---|---|---|
+| Easy to see and try | Yes, even in a browser | No |
+| Example | Very common | GitHub: `X-GitHub-Api-Version: 2026-03-10` |
+
+Which one matters less than what comes with it: a **date** when the old one ends. GitHub supports a version for 24 months after a newer one comes out. There are two headers for saying it in every answer:
+
+```
+Deprecation: @1767225600                      (old since 1 January 2026)
+Sunset: Fri, 01 Jan 2027 00:00:00 GMT         (gone after this)
+```
+
+Before you switch it off, look in your logs to see who still calls it. Spring Framework 7 supports all this: `@GetMapping(path = "/orders/{id}", version = "2")`, and it can send both headers for you.
+
+## REST, gRPC or GraphQL?
+
+<Grid items={[
+  ['HTTP and JSON', 'srv', ['Everybody can use it, with any tool', 'Browsers and CDNs can cache it', 'The normal choice for the outside']],
+  ['gRPC', 'you', ['Compact and strict', 'Streams in both directions', 'Good between your own services']],
+  ['GraphQL', 'dns', ['The caller lists the fields it wants', 'One request can fill a whole screen', 'You must limit how much one query may ask for']],
+]} />
+
+GraphQL suits a product with many different screens. It moves work to the server: a harmless-looking query can cause hundreds of database calls, and caching takes more thought. [gRPC has its own lesson](/networks/realtime-grpc).
+
+Whichever you take, **write the contract down in a form machines can read**. For HTTP and JSON that’s an OpenAPI file. From it you can make docs, client code, and a check that stops a breaking change before it’s merged.
+
+## See it yourself
+
+GitHub’s API needs no login for this:
+
+```
+# paging: look for the line that starts with "link"
+curl -si 'https://api.github.com/repos/postgres/postgres/commits?per_page=2' \
+  | grep -i '^link'
+
+# an error with a message and a link to the docs
+curl -s https://api.github.com/repos/postgres/nothing-here
+
+# which version answered?
+curl -si https://api.github.com/zen | grep -i 'version-selected'
+```
+
+Then take one POST in your own project, and answer this: what happens if it arrives twice?
+
+## Say it in an interview
+
+<Say>
+“I name things in the path, use the methods for what they mean, and return honest status codes. Errors follow problem details, with a stable type that code can check.
+
+Lists use a cursor rather than an offset, because offsets get slow and repeat rows when new data comes in. Every POST that costs something takes an idempotency key. I store it under a unique constraint, in the same transaction as the work, and return the stored answer on a retry. For edits by several people I use an ETag with If-Match.
+
+I add fields freely but never remove or rename them without a new version, a date, and a look at who still uses the old one.”
+</Say>
+
+## Check yourself
+
+<Q q="A user reports that the same order shows up on page 1 and page 2. Why?">The list uses an offset. A new order came in at the top between the two calls, and everything moved down by one. A cursor fixes it.</Q>
+<Q q="A client sends the same idempotency key with a different amount. What do you answer?">422. It’s a mistake in the client. If you returned the stored answer, it would believe the new amount was paid.</Q>
+<Q q="Why not check with SELECT whether the key exists, and then INSERT?">Two copies of the request can both check before either has inserted. Both find nothing, and both charge. A unique constraint lets only one through.</Q>
+<Q q="Is it safe to add a field to a response?">Usually yes, as long as callers ignore fields they don’t know. Removing or renaming one isn’t.</Q>
+<Q q="What’s wrong with answering 200 and putting the error in the body?">Everything between you and the caller goes by the status code. Retries don’t happen, alarms stay quiet, and a cache may keep the error.</Q>
+<Q q="What does 412 tell the caller?">Somebody changed the thing since you read it. Load it again, apply your change, and send it with the new ETag.</Q>

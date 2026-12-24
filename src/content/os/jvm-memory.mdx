@@ -1,0 +1,236 @@
+---
+n: 11
+title: Memory in Java
+short: The heap, garbage collection, and finding a leak
+part: Memory and files
+minutes: 35
+intro: You never free memory in Java, and still an app can run out of it. Or it stands still for a second now and then. Or it’s killed without a word in the log. Those are three different problems, and after this lesson you can tell them apart.
+sources:
+  - ['Oracle: how generations work', 'https://docs.oracle.com/en/java/javase/25/gctuning/garbage-collector-implementation.html']
+  - ['Oracle: the G1 collector', 'https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html']
+  - ['Oracle: the Z collector', 'https://docs.oracle.com/en/java/javase/25/gctuning/z-garbage-collector1.html']
+  - ['Oracle: default sizes', 'https://docs.oracle.com/en/java/javase/25/gctuning/ergonomics.html']
+  - ['Oracle: troubleshooting memory leaks', 'https://docs.oracle.com/en/java/javase/25/troubleshoot/troubleshooting-memory-leaks.html']
+  - ['Java: command line options', 'https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html']
+  - ['Java: the jcmd tool', 'https://docs.oracle.com/en/java/javase/25/docs/specs/man/jcmd.html']
+  - ['Java Virtual Machine Specification: memory areas', 'https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-2.html']
+  - ['JEP 523: G1 everywhere from Java 27', 'https://openjdk.org/jeps/523']
+  - ['JEP 534: smaller objects from Java 27', 'https://openjdk.org/jeps/534']
+  - ['Java API: ThreadLocal', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ThreadLocal.html']
+---
+import HeapLab from '../../components/labs/HeapLab.astro'
+
+<Walk label="The life of objects in the Java heap" h={252}
+  nodes={{ app: [52, 120, 'Your code', 'app', 'you'], eden: [160, 56, 'New objects', 'ram', 'srv'], gc: [184, 186, 'Collector', 'tool', 'mid'], old: [306, 120, 'Old objects', 'box', 'srv'] }}
+  wires={['app-eden', 'gc-eden', 'eden-old', 'gc-old']}
+  steps={[
+    { title: 'new makes an object', text: 'Every “new” takes a piece of the area for new objects. That’s very quick: the next free spot is always known.', on: ['app', 'eden'], wires: ['app-eden'], tone: 'you', say: [[96, 40, 'new Order()', 'you']] },
+    { title: 'Most of them die at once', text: 'A request makes thousands of small objects and drops them all when it’s done. Nobody points to them any more, so they’re garbage.', on: ['eden'], say: [[262, 40, 'mostly garbage', 'mid']] },
+    { title: 'The area is full: clean up', text: 'The collector stops your code for a moment and looks for what is still in use. Only that gets copied out. The garbage costs nothing.', on: ['gc', 'eden'], wires: ['gc-eden'], tone: 'mid', say: [[262, 40, '76 MB → 1 MB', 'srv']] },
+    { title: 'A few survive', text: 'Caches, sessions and connections stay alive through many clean-ups. After a while they move to the area for old objects.', on: ['eden', 'old'], wires: ['eden-old'], tone: 'srv', say: [[262, 40, 'still in use', 'srv']] },
+    { title: 'The old area fills slowly', text: 'It’s cleaned less often, and that’s more work. If it’s full of things that are still in use, cleaning doesn’t help. Then you’re out of memory.', on: ['old', 'gc'], wires: ['gc-old'], tone: 'bad', say: [[262, 40, 'nothing to free', 'bad']] },
+  ]} />
+
+<HeapLab />
+
+## Where a Java process keeps things
+
+The **heap** is where objects live. It’s the part everyone talks about, but not the only one.
+
+<Layers items={[
+  ['The whole process', 'What the operating system and your container limit see.'],
+  ['Heap', 'All objects and arrays. -Xmx is its limit.', 'srv'],
+]} cap="Outside the heap, but still inside the process: thread stacks, classes, compiled code and buffers." />
+
+| Part | Holds | Limit |
+|---|---|---|
+| Heap | Objects and arrays, shared by all threads | `-Xmx` |
+| Thread stacks | Local variables and open method calls, one stack per thread | `-Xss`, per thread |
+| Metaspace | What the JVM knows about your classes | None, unless you set one |
+| Code cache | Machine code the JVM made from your hot methods | Has a default |
+| Direct buffers | Memory for fast network and file work, often used by libraries | `-XX:MaxDirectMemorySize` |
+
+So `-Xmx512m` does **not** mean the process takes 512 MB. It takes the heap plus everything else. Remember that one, it explains the most confusing crash in this lesson.
+
+## What makes something garbage
+
+An object is alive as long as somebody can still reach it. The collector starts at a few fixed places, called **roots**, and follows every reference from there. What it can’t reach is garbage, even if two objects point to each other.
+
+<Hops items={[
+  ['Local variables of running threads', 'What a request is working with right now.', 'you'],
+  ['Static fields', 'They live as long as the class, which usually means for ever.', 'dns'],
+  ['Everything those point to', 'And everything that points to. A map in a static field keeps all its entries alive.', 'srv'],
+]} />
+
+The collector can’t know what you still **need**. It only sees what you can still **reach**. That gap is where every Java memory leak lives.
+
+## Young and old
+
+Most objects die young. So the heap has a **young** part, where new objects start, and an **old** part for the ones that last. The young part is cleaned often. That’s cheap, because the work depends on how many objects survive, and not on how much garbage there is.
+
+We ran a loop that creates 20 GB of small arrays and keeps none of them, with a heap of 256 MB:
+
+<Term lines={[
+  'java -Xmx256m -Xlog:gc Fine',
+  '---',
+  '[0.050s] GC(1) Pause Young (Normal) 76M->1M(130M) 0.388ms',
+  '[0.064s] GC(2) Pause Young (Normal) 76M->1M(130M) 0.308ms',
+  ['srv', 'made 20 GB in 1768 ms'],
+]} cap="Measured on Java 21 on a laptop, log lines shortened. 274 pauses, together 38 ms. Each one threw away about 75 MB." />
+
+So creating objects isn’t the problem. Twenty gigabytes went through a small heap, and cleaning up took about 2% of the time. What costs is **keeping** them.
+
+## Reading a line of the log
+
+<Parts parts={[
+  ['Pause Young', 'dns', 'What happened.', '“Pause” means your threads stood still. “Concurrent” means they kept running. “Pause Full” is the slow last resort.'],
+  [' ', null],
+  ['76M', 'mid', 'Heap in use before.', ''],
+  ['->', null],
+  ['1M', 'srv', 'Heap in use after.', 'This is the number to watch. It’s what is really alive.'],
+  ['(130M)', 'mid', 'Size of the heap now.', 'It may still grow up to -Xmx.'],
+  [' ', null],
+  ['0.388ms', 'you', 'How long it took.', 'For a pause, that’s how long every request waited.'],
+]} />
+
+Turn this log on in production, with `-Xlog:gc*:file=gc.log`. Without it you can only guess afterwards.
+
+## What a leak looks like
+
+A leak in Java is a list or map that only ever grows. Here’s one, on purpose: a cache that nobody empties, with a heap of 64 MB.
+
+```java
+static final Map<Integer, byte[]> CACHE = new HashMap<>();
+// each request adds one entry, and none is ever removed
+```
+
+<Bars unit="MB" rows={[
+  ['After collection 1', [['2', 2, 'srv']]],
+  ['After about 13', [['22', 22, 'srv']]],
+  ['After about 25', [['45', 45, 'dns']]],
+  ['After about 60', [['53', 53, 'dns']]],
+  ['At the end', [['62 of 64', 62, 'bad']]],
+]} cap="Heap still in use after a clean-up, measured on Java 21. The floor keeps rising. A healthy app goes up and down over a floor that stays flat." />
+
+Near the end, the collector does almost nothing but full collections, and each frees next to nothing: `Pause Full 63M->62M(64M)`. The app gets slower and slower, and then:
+
+<Term lines={[['bad', 'java.lang.OutOfMemoryError: Java heap space']]} />
+
+**So watch the floor and not the peak.** A heap that’s 90% full just before a clean-up is normal.
+
+### The usual suspects
+
+<Hops items={[
+  ['A map used as a cache', 'No size limit, no expiry. Use a cache library with a maximum, such as Caffeine.', 'bad'],
+  ['Listeners and callbacks', 'Something registers itself and never signs off. The list keeps it alive.', 'bad'],
+  ['ThreadLocal in a pool', 'Each thread keeps its copy for as long as it lives, and threads in a pool live for ever. Call remove() in a finally block.', 'bad'],
+  ['A query without a limit', 'Not a leak, but it looks like one: one request loads a million rows and holds them all.', 'dns'],
+  ['A queue that fills faster than it empties', 'An unbounded queue in front of a slow worker. Give it a limit.', 'dns'],
+]} />
+
+### Finding it
+
+Take a **heap dump**: a file with every object in the heap. Open it in Eclipse Memory Analyzer or VisualVM and look at what holds the most memory, and which chain of references keeps it alive.
+
+```
+# which classes take the most room? Quick, and good enough surprisingly often
+jcmd <pid> GC.class_histogram | head -15
+
+# the full picture. The app stands still while it's written
+jcmd <pid> GC.heap_dump /tmp/heap.hprof
+```
+
+Better still, let the JVM write one by itself at the moment it matters:
+
+```
+-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps
+-XX:+ExitOnOutOfMemoryError
+```
+
+The last flag ends the process, so that it gets restarted. After an OutOfMemoryError, some thread was probably cut off in the middle of its work, and an app that limps on is worse than one that starts fresh.
+
+Treat a dump like a database backup. It contains everything that was in memory, including passwords and customer data.
+
+## Two very different deaths
+
+<Grid items={[
+  ['OutOfMemoryError', 'dns', ['Java ran into its own limit, -Xmx', 'There’s an exception in the log', 'You can get a heap dump', 'Look at the heap']],
+  ['Killed, exit code 137', 'bad', ['The process ran into the container’s limit', 'Nothing in the Java log', 'The kernel ended it at once', 'Look at the heap plus everything else']],
+]} />
+
+The second happens when the heap limit is too close to the container’s limit. A container with 512 MB and `-Xmx512m` leaves nothing for thread stacks, classes and buffers. The heap is far from full, Java sees no problem, and the kernel kills it.
+
+How big does the heap get if you say nothing? A **quarter** of the memory. In a container, Java reads the container’s limit and takes a quarter of that. A 1 GB container gives you a 256 MB heap, and three quarters are mostly unused. Set a share yourself:
+
+```
+-XX:MaxRAMPercentage=70
+```
+
+<Bars unit="MB" rows={[
+  ['Default, 25%', [['256 heap', 256, 'srv'], ['768 for the rest', 768, 'mid']]],
+  ['70%', [['717 heap', 717, 'srv'], ['307', 307, 'mid']]],
+  ['100%', [['1024 heap, no room for the rest', 1024, 'bad']]],
+]} cap="A container with 1,024 MB. The right share depends on your threads and libraries, so measure. 70% is a starting point and not a rule." />
+
+To see where the rest goes, start with `-XX:NativeMemoryTracking=summary` and ask `jcmd <pid> VM.native_memory`.
+
+There are other messages under the same name. **Metaspace** means too many classes were loaded, often by something that keeps generating them. **Unable to create native thread** isn’t about the heap at all: there are too many threads, so look for a pool without a limit.
+
+## Which collector?
+
+<Grid items={[
+  ['G1', 'srv', ['The default', 'Cleans the heap in small regions, the emptiest first', 'Aims for pauses under 200 ms', 'Right for nearly every service']],
+  ['ZGC', 'you', ['Does the slow work while your code runs', 'Pauses under a millisecond, even with a huge heap', 'Pays with some CPU and memory']],
+  ['Parallel', 'mid', ['Longer pauses', 'Gets the most work done in total', 'For batch jobs that nobody waits for']],
+]} />
+
+You choose one with `-XX:+UseZGC` or `-XX:+UseParallelGC`. Before Java 27 there was a trap: with one CPU or less than 1,792 MB of memory, Java quietly picked the simple **Serial** collector. So a small container may run on it without anyone knowing. From Java 27, G1 is the default everywhere.
+
+G1 has one habit worth knowing. An object of half a region or more is **humongous** and goes straight to the old area. Regions are between 1 and 32 MB by default, depending on the heap. So a service that builds large byte arrays or JSON strings can fill the old area quickly. The log says “Humongous Allocation”.
+
+<Note>
+**Before you tune anything**, give it enough memory, set a limit on every cache and queue, and read the log. The long lists of flags on the internet are mostly for old Java versions. A newer Java can help too: since Java 27 every object is a little smaller by default, because its header went from 96 to 64 bits.
+</Note>
+
+## See it yourself
+
+```java
+import java.util.*;
+public class Leak {
+  static final Map<Integer, byte[]> CACHE = new HashMap<>();
+  static volatile Object sink;
+  public static void main(String[] a) {
+    for (int i = 0; ; i++) {
+      CACHE.put(i, new byte[10_000]);               // kept
+      for (int k = 0; k < 20; k++) sink = new byte[10_000]; // garbage
+    }
+  }
+}
+```
+
+```
+java -Xmx64m -Xlog:gc Leak.java
+
+# for a running app: how full is the heap, and which collector is it?
+jcmd <pid> GC.heap_info
+jcmd <pid> VM.flags | tr ' ' '\n' | grep -E 'Use.*GC|MaxHeap'
+```
+
+Watch the number after the arrow climb. Then delete the `CACHE.put` line and run it again. It goes on for ever.
+
+## Say it in an interview
+
+<Say>
+“Objects are created in the young generation, and most die there. A young collection only copies what’s still alive, so it’s cheap. What survives several of them moves to the old generation. G1 is the default. It works in regions and aims for a pause target. ZGC does nearly everything while the app runs, for very short pauses.
+
+A leak in Java means objects that are still reachable but no longer needed, usually in a static map, a listener list or a ThreadLocal. I’d see it in the GC log: the heap after each collection keeps rising. Then I take a heap dump and look at what’s holding the memory. And if a container dies with exit code 137 and no error in the log, I look outside the heap, because the limit counts the whole process.”
+</Say>
+
+## Check yourself
+
+<Q q="The heap graph goes up to 90% and drops to 30%, over and over. Is that a leak?">No. That’s garbage being collected. A leak shows in the lowest points: they rise with every cycle.</Q>
+<Q q="A container with a 1 GB limit and -Xmx1g keeps dying with exit code 137. The Java log is empty. Why?">The process needs memory besides the heap: stacks, classes, code and buffers. Together that went over the limit, and the kernel killed it. Make the heap smaller or the container larger.</Q>
+<Q q="Two objects point to each other, and nothing else points to them. A leak?">No. The collector starts from the roots and can’t reach either of them, so both are garbage.</Q>
+<Q q="Why is a young collection cheap, even with a lot of garbage?">It copies only the objects that are still alive, and that’s usually few. Garbage isn’t touched at all.</Q>
+<Q q="Why should ThreadLocals be removed in a thread pool?">The value stays with the thread, and pool threads live for the whole life of the app. Without remove(), old values pile up, and the next request on that thread can even read them.</Q>
+<Q q="How much heap does Java take in a 2 GB container if you set nothing?">A quarter, so 512 MB. Change it with MaxRAMPercentage or -Xmx, and leave room for the rest of the process.</Q>

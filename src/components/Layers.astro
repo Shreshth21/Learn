@@ -3,12 +3,12 @@
 import type { Tone } from '../tones'
 interface Props { items: [string, string, Tone?][]; cap?: string }
 const { items, cap } = Astro.props
-const SHADE = ['#232834', '#2c3242', '#363d50', '#414a60']
+const SHADE = ['#2a2c30', '#34373c', '#3f4248', '#4b4e54']
 let mid = 0
-const open = items.map(([t, d, tone]) => {
-  const style = !tone || tone === 'mid' ? `background:${SHADE[mid++]};color:var(--text2)` : `background:var(--${tone}-s);color:var(--${tone}-t)`
-  return `<div class="env" style="${style}"><b${!tone || tone === 'mid' ? ' style="color:var(--text)"' : ''}>${t}</b>${d}`
+const open = items.map(([t, d, tone], i) => {
+  const plain = !tone || tone === 'mid', style = plain ? `background:${SHADE[mid++]};color:var(--text2)` : `background:var(--${tone}-s);color:var(--${tone}-t)`
+  return `<div class="env" style="${style};border-radius:${Math.max(6, 16 - i * 3)}px"><b${plain ? ' style="color:var(--text)"' : ''}>${t}</b>${d}`
 }).join('')
 ---
 <figure class="fig"><Fragment set:html={open + '</div>'.repeat(items.length)} />{cap && <figcaption class="cap">{cap}</figcaption>}</figure>
-<style is:global>.env { border-radius: 16px; padding: 10px 12px 12px; font-size: 15px; line-height: 1.38; } .env .env { margin-top: 9px; } .env > b { display: block; font-weight: 650; }</style>
+<style is:global>.env { padding: 11px 12px 12px; font-size: 15.5px; line-height: 1.4; } .env .env { margin-top: 10px; } .env > b { display: block; font-weight: 650; font-size: 16.5px; } @media (min-width: 700px) { .env { padding: 14px 18px 16px; } }</style>

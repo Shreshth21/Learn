@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/transactions. Rules in src/labs/vanish.ts, picture in src/labs/vanish.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/vanish.ui'
+---
+<Play name="vanish" lesson="dbms/transactions" ui={ui}
+  how="Asha sends money to Ravi. That takes two updates, and you can cut the power after any step."
+  cap="Without BEGIN, most databases treat each statement as its own little transaction. After a crash, what isn’t committed is undone." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('vanish', () => import('../../labs/vanish.ui'))
+</script>

@@ -7,12 +7,14 @@ minutes: 35
 intro: HTTP is how a browser, a phone app or another service asks for something and gets an answer. You use it every day at work, so this lesson goes for the parts that trip people up.
 sources:
   - ['RFC 9110: HTTP methods, headers and status codes', 'https://www.rfc-editor.org/rfc/rfc9110']
+  - ['RFC 10008: the QUERY method', 'https://www.rfc-editor.org/rfc/rfc10008']
   - ['RFC 9111: HTTP caching', 'https://www.rfc-editor.org/rfc/rfc9111']
   - ['RFC 9112: HTTP/1.1', 'https://www.rfc-editor.org/rfc/rfc9112']
   - ['MDN: using cookies', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies']
   - ['MDN: CORS', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS']
   - ['MDN: Cache-Control', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control']
 ---
+import OrderLab from '../../components/labs/OrderLab.astro'
 
 <Walk label="Logging in and staying logged in" h={196}
   nodes={{ you: [46, 110, 'Browser', 'laptop', 'you'], srv: [314, 110, 'Server', 'server', 'srv'] }}
@@ -23,6 +25,8 @@ sources:
     { title: 'The next request', text: 'The browser adds the cookie by itself. HTTP remembers nothing, so every request must say who you are.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'you', say: [[180, 60, 'GET /orders, Cookie: sid=a3f9', 'you']] },
     { title: 'The server recognises you', text: 'It looks up a3f9, finds your session and returns your orders.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'srv', say: [[180, 60, '200, your orders', 'srv']] },
   ]} />
+
+<OrderLab />
 
 HTTP is **stateless**: each request stands alone, and the protocol itself doesn’t remember the last one. That sounds like a weakness, but it means any server can answer any request, which makes it easy to run many of them.
 
@@ -45,10 +49,13 @@ Two words matter here. **Safe** means it only reads. **Idempotent** means doing 
 | GET | Read it | Yes | Yes |
 | HEAD | Like GET, headers only | Yes | Yes |
 | OPTIONS | What’s allowed here? | Yes | Yes |
+| QUERY | Like GET, but the question is in the body | Yes | Yes |
 | PUT | Replace it with this | No | Yes |
 | DELETE | Remove it | No | Yes |
 | POST | Process this, often “create” | No | No |
 | PATCH | Change part of it | No | Not guaranteed |
+
+QUERY is new (2026), for searches too long for an address. Check that everything between client and server knows it before you rely on it.
 
 Why care? **Retries.** If a PUT times out, you can safely send it again. If a POST that charges a card times out, sending it again could charge twice.
 

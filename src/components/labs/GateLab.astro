@@ -1,0 +1,12 @@
+---
+/** Lab for networks/cloud. Rules in src/labs/gate.ts, picture in src/labs/gate.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/gate.ui'
+---
+<Play name="gate" lesson="networks/cloud" ui={ui}
+  how="Two machines in a cloud network. Three settings each decide who gets in."
+  cap="In real life you’d put a load balancer in front and give the app a private subnet too. The rules are the same." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('gate', () => import('../../labs/gate.ui'))
+</script>

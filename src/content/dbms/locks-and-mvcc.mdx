@@ -11,7 +11,9 @@ sources:
   - ['PostgreSQL: routine vacuuming', 'https://www.postgresql.org/docs/current/routine-vacuuming.html']
   - ['CMU 15-445: two-phase locking', 'https://15445.courses.cs.cmu.edu/fall2025/notes/18-twophaselocking.pdf']
   - ['MySQL: InnoDB locking', 'https://dev.mysql.com/doc/refman/8.4/en/innodb-locking.html']
+  - ['PostgreSQL 19: REPACK', 'https://www.postgresql.org/docs/19/sql-repack.html']
 ---
+import PhotoLab from '../../components/labs/PhotoLab.astro'
 
 <Walk label="Two versions of the same row" h={260}
   nodes={{ a: [56, 60, 'Asha writes', 'laptop', 'you'], v1: [180, 60, 'Old version', 'file', 'srv'], v2: [180, 180, 'New version', 'file', 'you'], b: [304, 60, 'Ravi reads', 'laptop', 'dns'] }}
@@ -34,6 +36,8 @@ But two **writers** on the same row still have to queue. That needs locks.
   ['Shared (S)', 'srv', ['“I’m reading, please don’t change it”', 'Many can hold it at once', 'SELECT … FOR SHARE']],
   ['Exclusive (X)', 'lock', ['“I’m changing it”', 'Only one, and no shared ones beside it', 'UPDATE, DELETE, SELECT … FOR UPDATE']],
 ]} />
+
+<PhotoLab />
 
 | | S is held | X is held |
 |---|---|---|
@@ -130,7 +134,7 @@ Old versions take up space. We updated all 100,000 rows of a table once:
 
 PostgreSQL does this by itself (**autovacuum**). Trouble comes from **long-running transactions**: as long as one is open, nothing it might still see can be removed. One forgotten `BEGIN` in someone’s window can make a busy table grow for hours. That’s called **bloat**.
 
-`VACUUM FULL` really shrinks the file, but locks the table completely while it works.
+`VACUUM FULL` really shrinks the file, but locks the table completely while it works. PostgreSQL 19 replaces it with **`REPACK`**. With `REPACK (CONCURRENTLY)`, people can keep reading and writing, and the full lock is needed only for a short moment at the end.
 
 <Note>
 **Changing a table can block everyone.** ALTER TABLE needs the strongest lock. If it has to wait behind one long query, all newer queries queue up behind it. So set `lock_timeout` before migrations, and build indexes with `CREATE INDEX CONCURRENTLY`.
