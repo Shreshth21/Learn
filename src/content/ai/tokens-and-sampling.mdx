@@ -12,6 +12,8 @@ sources:
   - ['Liu et al.: lost in the middle', 'https://arxiv.org/abs/2307.03172']
 ---
 
+import SampleLab from '../../components/labs/SampleLab.astro'
+
 <Walk label="Text being split into tokens and turned into numbers" h={230}
   nodes={{ t: [54, 130, 'Your text', 'chat', 'you'], k: [180, 130, 'Tokenizer', 'tool', 'dns'], m: [306, 130, 'Model', 'brain', 'srv'] }}
   wires={['t-k', 'k-m']}
@@ -21,6 +23,8 @@ sources:
     { title: 'Each piece has a number', text: 'It’s just its place in a fixed list, the vocabulary. The model only ever sees these numbers.', on: ['k', 'm'], wires: ['k-m'], tone: 'dns', say: [[60, 40, '412', 'srv'], [130, 40, '9630', 'srv'], [212, 40, '27811', 'srv'], [290, 40, '306', 'srv']] },
     { title: 'And back again', text: 'The model answers with numbers too. They’re turned back into text for you.', on: ['t', 'k', 'm'], wires: ['t-k', 'k-m'], tone: 'srv', say: [[180, 40, '306 → “ly”', 'srv']] },
   ]} cap="Made-up numbers. Every model family has its own list and splits text its own way." />
+
+<SampleLab />
 
 ## Tokens
 

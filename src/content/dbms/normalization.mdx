@@ -11,6 +11,7 @@ sources:
   - ['Cornell lecture: normal forms and decomposition', 'https://www.cs.cornell.edu/courses/cs432/1999FA/slides/Chapter15.pdf']
   - ['Berkeley lecture: lossless and dependency-preserving decompositions', 'https://dsf.berkeley.edu/dbcourse/lecs/19Norm2.pdf']
 ---
+import TwiceLab from '../../components/labs/TwiceLab.astro'
 
 <Walk label="An update that leaves contradicting copies" h={230}
   nodes={{ a: [60, 120, 'Order 1', 'file', 'you'], b: [180, 120, 'Order 2', 'file', 'you'], c: [300, 120, 'Order 3', 'file', 'you'] }}
@@ -20,6 +21,8 @@ sources:
     { title: 'Where does Asha live?', text: 'The database now holds two answers, and can’t tell which is right.', on: ['a', 'b', 'c'], say: [[60, 50, 'Delhi', 'bad'], [180, 50, 'Delhi', 'bad'], [300, 50, 'Pune', 'bad']] },
     { title: 'The cure: store it once', text: 'The city belongs to the customer, not to the order. Put it into a customers table, and there’s only one place to change.', on: ['a', 'b', 'c'], say: [[180, 50, 'customers: Asha, Delhi', 'srv']] },
   ]} />
+
+<TwiceLab />
 
 This is an **update anomaly**. The same kind of table has two more:
 
@@ -41,6 +44,28 @@ If you know the order number, you know the date. If you know the customer number
 Read it as “determines”. This is a **functional dependency**. The left side is the **determinant**. It means: the same value on the left always comes with the same value on the right.
 
 You can’t read these off the data. They’re rules about the real world, so you have to ask people who know it.
+
+### Finding the keys
+
+The normal forms all talk about keys. Once you have the arrows, you can work the keys out instead of guessing.
+
+Pick some columns and follow every arrow you can. Everything you reach is their **closure**. If that’s the whole table, you’ve found a superkey. If you can’t drop any of the columns, it’s a candidate key.
+
+<Hops items={[
+  ['Find the columns no arrow points to', 'Nothing determines them, so they’re in every key.', 'lock'],
+  ['Follow the arrows from there', 'Do you reach every column? Then this is the only candidate key.', 'you'],
+  ['Didn’t reach them all?', 'Add one more column and try again, then another. There can be several keys.', 'dns'],
+]} />
+
+Let’s do it for a table with everything about an order in it:
+
+<Term lines={[
+  ['lock', 'start: order, book'],
+  ['you', 'order         → date, cust'],
+  ['you', 'cust          → name, city'],
+  ['you', 'book          → title'],
+  ['you', '(order, book) → qty'],
+]} cap="No arrow points to order or book, and together they reach all eight columns. So the key is (order, book)." />
 
 ## The messy table
 
@@ -188,4 +213,5 @@ Decompositions should be lossless, so a join gives back the original, and ideall
 <Q q="orders(order_id, customer_id, customer_city): which normal form is broken?">3NF. The city depends on customer_id, which isn’t a key of this table.</Q>
 <Q q="How does BCNF differ from 3NF?">BCNF demands that every determinant is a superkey. 3NF makes an exception if the determined column is part of a candidate key.</Q>
 <Q q="Is storing the price in order_items denormalization?">No. The price paid is its own fact. It must not change when the book’s price changes.</Q>
+<Q q="A table has the columns A to E, with CE → D, D → B and C → A. What’s the key?">CE. No arrow points to C or E, so both must be in it. C gives A, CE gives D, and D gives B. That’s every column, so it’s the only candidate key.</Q>
 <Q q="What makes a split lossless?">The shared columns are a key of at least one of the two parts. Then the join creates no false rows.</Q>

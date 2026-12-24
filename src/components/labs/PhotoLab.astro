@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/locks-and-mvcc. Rules in src/labs/photo.ts, picture in src/labs/photo.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/photo.ui'
+---
+<Play name="photo" lesson="dbms/locks-and-mvcc" ui={ui}
+  how="Asha changes a row while Ravi reads it. Nobody has to wait. Find the level where Ravi keeps seeing the past."
+  cap="All of Ravi’s reads belong to one transaction. This is how PostgreSQL does it. Other databases take the photo in a slightly different way." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('photo', () => import('../../labs/photo.ui'))
+</script>

@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/recovery. Rules in src/labs/wal.ts, picture in src/labs/wal.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/wal.ui'
+---
+<Play name="wal" lesson="dbms/recovery" ui={ui}
+  how="Follow one payment to the disk and cut the power on the way. Then start the database again and see what’s left."
+  cap="One row and one log entry. A real database writes the log for many transactions at once." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('wal', () => import('../../labs/wal.ui'))
+</script>

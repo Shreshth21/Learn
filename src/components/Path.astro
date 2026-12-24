@@ -1,0 +1,80 @@
+---
+/** The learning path. Stages are drawn as flights of steps; the one holding your next lesson is open. */
+import { steps } from '../draw/steps'
+import { getPath } from '../path'
+import { LABS } from '../labs'
+const stages = await getPath()
+const all = stages.flatMap((s) => s.lessons), live = all.filter((l) => l.live), core = live.filter((l) => l.core), planned = all.length - live.length
+const hours = Math.round(core.reduce((n, l) => n + l.minutes, 0) / 60)
+---
+<section class="path" id="path" data-path>
+  <header>
+    <h2>Learn it in this order</h2>
+    <p>The four courses, mixed so that each lesson only needs the ones before it.{planned ? ` ${live.length} lessons are ready and ${planned} more are planned.` : ''}</p>
+    <p class="only" data-only hidden>You see only the interview route now. <button type="button" class="quietly" data-route="all">Show every lesson</button></p>
+  </header>
+  {stages.map((s, i) => {
+    const art = steps(s.lessons), ready = s.lessons.filter((l) => l.live).length
+    return (
+      <details class="stage" data-stage data-core={s.lessons.some((l) => l.core && l.live) ? '' : undefined} open={i === 0}>
+        <summary>
+          <svg class="iso" viewBox={art.box} style={`width:${art.w}px;aspect-ratio:${art.w}/${art.h}`} aria-hidden="true" set:html={art.art} />
+          <span class="t"><span class="disp">{s.n}. {s.title}</span>{s.why && <span class="why">{s.why}</span>}</span>
+          <span class="n"><span data-stage-count>{ready} {ready === 1 ? 'lesson' : 'lessons'}</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></span>
+        </summary>
+        <div class="in">
+          <ol>
+            {s.lessons.map((l) => l.live ? (
+              <li data-row={l.id} data-title={l.title} data-note={l.note} data-core={l.core ? '' : undefined}><a href={`/${l.id}`}>
+                <span class="mark" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M6 12.500l4 4 8-9" /></svg></span>
+                <span class="l"><span class="vh" data-state></span><b class="disp">{l.title}</b><span>{l.note}</span></span>
+                <span class="m">{LABS[l.id] && <em>Lab</em>}<span class="c">{l.courseName}</span><span class="w">{l.minutes} min</span></span>
+              </a></li>
+            ) : (
+              <li class="gap" data-core={l.core ? '' : undefined}><div>
+                <span class="mark" aria-hidden="true" />
+                <span class="l"><b class="disp">{l.title}</b>{l.note && <span>{l.note}</span>}</span>
+                <span class="m"><span class="c">{l.courseName}</span><span class="w">planned</span></span>
+              </div></li>
+            ))}
+          </ol>
+          {s.after && <p class="after"><b>After this</b> {s.after}</p>}
+        </div>
+      </details>
+    )
+  })}
+  {core.length > 0 && <p class="hurry">Interview in two weeks? <button type="button" class="quietly" data-route="short">Show only {core.length} lessons, about {hours} hours</button></p>}
+</section>
+<style>
+  .path { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
+  header p { max-width: 60ch; } h2 { margin-top: 40px; }
+  header { margin-bottom: 30px; }
+  .quietly { display: inline; padding: 12px 0; border: 0; background: none; color: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--wire); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .hurry { margin: 22px 0 0; font-size: 15.5px; line-height: 1.6; color: var(--mute); } .only { margin: 0; } .path:global(.short) .hurry { display: none; }
+  .path:global(.short) li:not([data-core]), .path:global(.short) .stage:not([data-core]) { display: none; }
+  .stage { border-top: 1px solid var(--line); } .stage:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 14px 16px; padding: 26px 0; align-items: start; border-radius: 6px; }
+  summary::-webkit-details-marker { display: none; }
+  summary > .iso { height: auto; max-width: 62vw; align-self: end; } .t { grid-column: 1 / -1; grid-row: 2; }
+  .t .disp { display: block; font-size: 25px; line-height: 1.12; } .why { display: block; margin-top: 6px; line-height: 1.5; font-size: 16.5px; max-width: 58ch; }
+  .n { display: flex; align-items: center; gap: 6px; color: var(--mute); font-size: 15px; white-space: nowrap; } .n .i { transition: transform 200ms var(--out); } .stage[open] .n .i { transform: rotate(180deg); }
+  ol { list-style: none; margin: 0; padding: 0; } li { margin: 0; }
+  li > * { display: grid; grid-template-columns: 30px 1fr; gap: 4px 14px; padding: 14px 12px 15px; margin: 0 -12px; border-radius: 12px; color: inherit; text-decoration: none; }
+  .mark { width: 26px; height: 26px; border-radius: 8px; background: #43464c; box-shadow: 0 3px 0 #26282c; color: transparent; display: grid; place-items: center; } .mark .i { width: 18px; height: 18px; stroke-width: 2.6; }
+  .gap .mark { background: none; box-shadow: none; border: 1.5px dashed #6f7278; height: 28px; }
+  .done .mark { background: var(--you); box-shadow: 0 3px 0 var(--you-d); color: var(--ink); }
+  .l b { display: block; font-size: 19px; line-height: 1.25; } .l > span:last-child { display: block; font-size: 16px; line-height: 1.45; margin-top: 2px; }
+  .m { grid-column: 2; display: flex; gap: 14px; color: var(--mute); font-size: 14.5px; line-height: 1.5; white-space: nowrap; } .m em { order: 3; text-decoration: none; font-weight: 600; color: var(--text2); }
+  .gap .l b { color: var(--text2); } .gap .l > span:last-child { color: var(--mute); }
+  .now > a { background: var(--raise); } .now .mark { background: var(--you); box-shadow: 0 3px 0 var(--you-d); }
+  .after { margin: 14px 0 30px; padding-left: 44px; max-width: 64ch; line-height: 1.5; font-size: 16.5px; } .after b { color: var(--text); font-weight: 650; }
+  @media (hover: hover) and (pointer: fine) { .quietly:hover { color: var(--text); } li > a:hover { background: var(--surface); } .now > a:hover { background: #35383d; } summary:hover .n { color: var(--text); } }
+  @media (min-width: 760px) {
+    .path { max-width: 1280px; padding: 0 4.4%; }
+    h2 { margin-top: 40px; font-size: 40px; }
+    summary { grid-template-columns: 230px 1fr auto; gap: 0 36px; align-items: center; padding: 30px 0; } summary > .iso { max-width: 220px; justify-self: start; align-self: center; } .t { grid-column: 2; grid-row: 1; } .n { grid-column: 3; }
+    .t .disp { font-size: 29px; }
+    .in { padding-left: 266px; padding-bottom: 16px; }
+    li > * { grid-template-columns: 30px 1fr auto; } .m { grid-column: 3; display: grid; grid-template-columns: 38px 136px 60px; gap: 0; align-self: start; padding-top: 2px; font-size: 15px; } .m em { order: 0; grid-column: 1; } .c { grid-column: 2; } .w { grid-column: 3; text-align: right; }
+  }
+</style>

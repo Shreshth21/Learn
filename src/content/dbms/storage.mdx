@@ -107,7 +107,7 @@ EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM t WHERE id = 500;
 ```
 
-Look for “shared hit” (from memory) and “read” (from disk or the system’s cache).
+Look for “shared hit” (from memory) and “read” (from disk or the system’s cache). Since PostgreSQL 18, `ANALYZE` alone shows them too.
 
 ## Say it in an interview
 

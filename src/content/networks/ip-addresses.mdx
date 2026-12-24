@@ -19,6 +19,7 @@ sources:
   - ['RFC 4786: anycast', 'https://www.rfc-editor.org/rfc/rfc4786']
   - ['AWS: subnet sizes and reserved addresses', 'https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html']
 ---
+import SubnetLab from '../../components/labs/SubnetLab.astro'
 
 <Walk label="How NAT lets a home share one public address"
   nodes={{ you: [46, 50, 'Laptop', 'laptop', 'you'], ph: [46, 170, 'Phone', 'phone', 'you'], r: [178, 110, 'Router', 'router', 'mid'], srv: [314, 110, 'Server', 'server', 'srv'] }}
@@ -41,6 +42,8 @@ An IP address says where a device is on the network, so packets can be sent to i
   ['IPv4', 'mid', ['Looks like 192.168.1.5', 'Four numbers, each 0 to 255', '32 bits, about 4.3 billion addresses', 'Ran out of fresh addresses, so they’re shared']],
   ['IPv6', 'mid', ['Looks like 2001:db8::5', 'Up to eight groups of hex digits', '128 bits, so effectively no shortage', 'A :: stands for a run of zero groups']],
 ]} />
+
+<SubnetLab />
 
 Why 0 to 255? Each of the four numbers is 8 bits, and 8 bits can hold 256 different values.
 

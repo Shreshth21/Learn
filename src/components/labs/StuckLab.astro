@@ -1,0 +1,12 @@
+---
+/** Lab for os/deadlocks. Rules in src/labs/stuck.ts, picture in src/labs/stuck.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/stuck.ui'
+---
+<Play name="stuck" lesson="os/deadlocks" ui={ui}
+  how="Two transfers between the same two accounts. You’re the scheduler again: pick who runs next."
+  cap="Databases notice this circle and stop one of the two. Java’s synchronized doesn’t: it waits for ever." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('stuck', () => import('../../labs/stuck.ui'))
+</script>

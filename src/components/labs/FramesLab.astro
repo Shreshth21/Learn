@@ -1,0 +1,12 @@
+---
+/** Lab for os/memory. Rules in src/labs/frames.ts, picture in src/labs/frames.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/frames.ui'
+---
+<Play name="frames" lesson="os/memory" ui={ui}
+  how="The program asks for 12 pages in a row. Memory only has room for a few. When it’s full, one has to go."
+  cap="Every fault costs a read from the disk. Real kernels use neither of these two exactly, but something close to LRU." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('frames', () => import('../../labs/frames.ui'))
+</script>

@@ -14,6 +14,7 @@ sources:
   - ['RFC 8484: DNS over HTTPS', 'https://www.rfc-editor.org/rfc/rfc8484']
   - ['RFC 9460: HTTPS records', 'https://www.rfc-editor.org/rfc/rfc9460']
 ---
+import MoveLab from '../../components/labs/MoveLab.astro'
 
 <Walk label="How a resolver finds the address of learn.shreshthverma.com" h={262}
   nodes={{ you: [42, 120, 'You', 'laptop', 'you'], res: [156, 120, 'Resolver', 'book', 'dns'], root: [314, 34, 'Root', 'server', 'dns'], tld: [314, 120, '.com', 'server', 'dns'], auth: [314, 206, 'Domain’s', 'server', 'dns'] }}
@@ -87,6 +88,8 @@ Every answer comes with a **TTL** in seconds: how long others may remember it.
   ['Long TTL, like a day', 'srv', ['Fewer lookups, faster', 'Survives a short DNS outage', 'Changes take longer to reach everyone']],
   ['Short TTL, like a minute', 'dns', ['Changes spread quickly', 'Good just before a move', 'More lookups, more load']],
 ]} />
+
+<MoveLab />
 
 People say DNS changes “propagate”, as if they’re pushed out. They aren’t. Old answers simply **expire** from caches at different times. So before moving a site, lower the TTL first, wait for the old TTL to pass, then make the change.
 

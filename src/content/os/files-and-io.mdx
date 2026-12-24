@@ -11,7 +11,9 @@ sources:
   - ['Linux manual: fsync', 'https://man7.org/linux/man-pages/man2/fsync.2.html']
   - ['Linux manual: epoll', 'https://man7.org/linux/man-pages/man7/epoll.7.html']
   - ['Linux manual: process limits', 'https://man7.org/linux/man-pages/man2/getrlimit.2.html']
+  - ['Kafka: zero-copy, and why TLS turns it off', 'https://kafka.apache.org/43/design/design/']
 ---
+import PlugLab from '../../components/labs/PlugLab.astro'
 
 <Walk label="A write going through the page cache" h={222}
   nodes={{ app: [52, 110, 'Program', 'app', 'you'], pc: [180, 110, 'Page cache', 'ram', 'dns'], disk: [308, 110, 'Disk', 'disk', 'srv'] }}
@@ -23,6 +25,8 @@ sources:
     { title: 'Normally, it’s written a bit later', text: 'The kernel collects changes and writes them in the background, often within half a minute.', on: ['pc', 'disk'], wires: ['pc-disk'], tone: 'dns', say: [[244, 50, 'later', 'dns']] },
     { title: 'fsync: “really write it”', text: 'fsync waits until the device reports that the data is stored. Slow, but then it’s safe.', on: ['app', 'pc', 'disk'], wires: ['app-pc', 'pc-disk'], tone: 'srv', say: [[180, 50, 'fsync()', 'srv']] },
   ]} />
+
+<PlugLab />
 
 This is why a database calls **fsync** on its log when you commit. And it’s why commits are the slow part, and why databases like to group several into one fsync.
 
@@ -101,7 +105,7 @@ The older calls `select` and `poll` need the whole list every time, and the kern
 
 Some neighbours you may hear about:
 
-- **Zero-copy** (`sendfile`): the kernel sends a file from the page cache to the network without copying it through your program. Kafka uses it.
+- **Zero-copy** (`sendfile`): the kernel sends a file from the page cache to the network without copying it through your program. Kafka uses it, but not when TLS is on, because then the data has to be encrypted in the program first.
 - **mmap**: a file appears as memory, and you read it like an array. Page faults load it.
 - **io_uring**: a newer Linux interface. You queue up many requests and collect the results later, with few system calls.
 

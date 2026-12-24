@@ -4,12 +4,13 @@ title: Inside the transformer
 short: Attention, explained without maths
 part: How models work
 minutes: 25
-intro: Nearly every modern language model is a transformer. The idea that makes it work is called attention. You don’t need maths to understand it, and interviewers do ask.
+intro: Nearly every modern language model is a transformer. The idea that makes it work is called attention. You don’t need maths to understand it, and it explains why long prompts are slow and cost more.
 sources:
   - ['Vaswani et al.: Attention Is All You Need', 'https://arxiv.org/abs/1706.03762']
   - ['Mikolov et al.: word vectors', 'https://arxiv.org/abs/1301.3781']
   - ['Hugging Face: the KV cache', 'https://huggingface.co/docs/transformers/cache_explanation']
 ---
+import LookLab from '../../components/labs/LookLab.astro'
 
 <Walk label="Attention linking the word it to cup" h={200}
   nodes={{ a: [50, 130, 'cup', 'file', 'you'], b: [137, 130, 'fell', 'file', 'mid'], c: [223, 130, 'because', 'file', 'mid'], d: [310, 130, 'it', 'file', 'srv'] }}
@@ -31,6 +32,8 @@ Each token is first turned into a long list of numbers, a **vector**. Think of i
   ['Near each other', 'srv', ['king, queen, prince', 'run, walk, sprint']],
   ['Far apart', 'mid', ['king and sprint']],
 ]} />
+
+<LookLab />
 
 At this stage “bank” has a single position, whether it’s the river or the money kind. The next steps fix that.
 

@@ -1,0 +1,12 @@
+---
+/** Lab for networks/debugging. Rules in src/labs/outage.ts, picture in src/labs/outage.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/outage.ui'
+---
+<Play name="outage" lesson="networks/debugging" ui={ui}
+  how="The name, the port, the certificate or the app. Pick your commands well, because you only get two."
+  cap="The messages are what curl, nc and openssl print, shortened. The wording differs a little between systems and versions." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('outage', () => import('../../labs/outage.ui'))
+</script>

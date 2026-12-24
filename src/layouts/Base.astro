@@ -1,6 +1,9 @@
 ---
 import '@fontsource-variable/atkinson-hyperlegible-next'
+import '@fontsource-variable/familjen-grotesk'
 import '@fontsource-variable/jetbrains-mono'
+import display from '@fontsource-variable/familjen-grotesk/files/familjen-grotesk-latin-wght-normal.woff2?url'
+import text from '@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2?url'
 import '../styles/global.css'
 interface Props { title: string; description: string }
 const { title, description } = Astro.props
@@ -9,11 +12,17 @@ const { title, description } = Astro.props
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#0f1115" />
+    <meta name="theme-color" content="#1a1b1d" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href={display} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={text} as="font" type="font/woff2" crossorigin />
+    {/* Inline, because a page that only asks for transitions once its stylesheet is in can miss its own. */}
+    <style is:inline>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
+    {/* A page transition that gets skipped (back button, hidden tab) is not an error. */}
+    <script is:inline>for (const n of ['pageswap', 'pagereveal']) addEventListener(n, (e) => { const v = e.viewTransition; if (v) for (const p of [v.ready, v.finished, v.updateCallbackDone]) p?.catch(() => {}) })</script>
   </head>
   <body><slot /></body>
 </html>

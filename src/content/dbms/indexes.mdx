@@ -13,6 +13,8 @@ sources:
   - ['MySQL: clustered and secondary indexes', 'https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html']
 ---
 
+import TreeLab from '../../components/labs/TreeLab.astro'
+
 <Walk label="Finding 42 in a B+ tree" h={270}
   nodes={{ r: [180, 44, 'Root', 'table', 'dns'], a: [70, 134, '1 to 30', 'table', 'dns'], b: [290, 134, '31 to 60', 'table', 'dns'], l: [290, 224, 'Leaf', 'file', 'srv'] }}
   wires={['r-a', 'r-b', 'b-l']}
@@ -23,6 +25,8 @@ sources:
     { title: 'The leaf has the answer', text: 'Leaves are the bottom level. Here are all the values in order, each with the address of its row.', on: ['l'], say: [[170, 224, '42 → page 812, slot 3', 'srv']] },
     { title: 'A range is easy too', text: 'Leaves are linked to their neighbours. For “42 to 60”, find 42 and simply walk on.', on: ['l'], say: [[170, 224, '42, 43, 44 …', 'srv']] },
   ]} />
+
+<TreeLab />
 
 This is a **B+ tree**, the standard index in practically all relational databases. (PostgreSQL calls it btree.)
 
@@ -156,7 +160,7 @@ CREATE INDEX ON orders (customer_id);
 -- now run the EXPLAIN again
 ```
 
-Compare the buffers and the time.
+Compare the buffers and the time. (Since PostgreSQL 18, `ANALYZE` alone shows the buffers too.)
 
 ## Say it in an interview
 

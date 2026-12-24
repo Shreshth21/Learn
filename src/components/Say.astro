@@ -1,2 +1,9 @@
+---
+/** The whole lesson once more, short enough to say out loud. A recap, so it stays quiet. */
+---
 <div class="say-it"><slot /></div>
-<style>.say-it { background: var(--you-s); color: #d5ddff; border-radius: 20px; padding: 20px; margin: 18px 0 0; } .say-it :global(p:last-child) { margin: 0; }</style>
+<style>
+  .say-it { background: var(--stage); border-radius: var(--r); padding: 18px; margin: 14px 0 34px; font-size: 16.5px; line-height: 1.6; } .say-it :global(p) { margin: 0 0 13px; } .say-it :global(p:last-child) { margin: 0; }
+  :global(h2#say-it-in-an-interview) { font-size: 21px; margin-top: 60px; }
+  @media (min-width: 1000px) { .say-it { padding: 22px 26px; } :global(h2#say-it-in-an-interview) { font-size: 24px; margin-top: 72px; } }
+</style>

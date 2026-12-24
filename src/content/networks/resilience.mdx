@@ -1,0 +1,209 @@
+---
+n: 14
+title: When a service is slow or down
+short: Timeouts, retries, circuit breakers, load shedding
+part: In production
+minutes: 35
+intro: Your service calls others, and one day one of them gets slow. If you’re not prepared, the whole site stops because of a part nobody needed. This lesson shows how that happens, and the few tools that prevent it.
+sources:
+  - ['Google SRE book: cascading failures', 'https://sre.google/sre-book/addressing-cascading-failures/']
+  - ['Google SRE book: handling overload', 'https://sre.google/sre-book/handling-overload/']
+  - ['Amazon: timeouts, retries and jitter', 'https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/']
+  - ['Amazon: load shedding', 'https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/']
+  - ['Resilience4j: circuit breaker', 'https://resilience4j.readme.io/docs/circuitbreaker']
+  - ['Resilience4j: bulkhead', 'https://resilience4j.readme.io/docs/bulkhead']
+  - ['Resilience4j: with Spring Boot', 'https://resilience4j.readme.io/docs/getting-started-3']
+  - ['gRPC: deadlines', 'https://grpc.io/docs/guides/deadlines/']
+  - ['Java: request timeouts', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html']
+  - ['Spring Framework: retries and limits', 'https://docs.spring.io/spring-framework/reference/core/resilience.html']
+  - ['Spring Boot: HTTP clients', 'https://docs.spring.io/spring-boot/reference/io/rest-client.html']
+  - ['Spring Boot: health checks', 'https://docs.spring.io/spring-boot/reference/actuator/endpoints.html']
+---
+import StormLab from '../../components/labs/StormLab.astro'
+
+<Walk label="One slow service takes the shop down" h={248}
+  nodes={{ you: [46, 124, 'Customers', 'phone', 'you'], shop: [182, 124, 'Shop', 'server', 'srv'], db: [314, 56, 'Orders', 'db', 'srv'], tips: [314, 190, 'Suggestions', 'server', 'dns'] }}
+  wires={['you-shop', 'shop-db', 'shop-tips']}
+  steps={[
+    { title: 'A normal day', text: 'The shop reads the order, asks another service for “you may also like”, and answers in a tenth of a second.', on: ['you', 'shop', 'db', 'tips'], wires: ['you-shop', 'shop-db', 'shop-tips'], tone: 'srv', say: [[182, 40, '5 of 200 threads busy', 'srv']] },
+    { title: 'Suggestions get slow', text: 'Not down, just slow: 30 seconds for each answer. Every thread in the shop that asks now stands and waits.', on: ['shop', 'tips'], wires: ['shop-tips'], tone: 'dns', say: [[182, 40, 'threads fill up', 'dns']] },
+    { title: 'Four seconds later', text: 'All 200 threads are waiting for suggestions. Nobody is left to do anything else.', on: ['shop'], tone: 'bad', say: [[182, 40, '200 of 200 waiting', 'bad']] },
+    { title: 'Now everything is down', text: 'Paying doesn’t need suggestions at all. But paying needs a thread, and there is none.', on: ['you', 'shop'], wires: ['you-shop'], tone: 'bad', dash: true, say: [[114, 82, 'pay? no answer', 'bad']] },
+    { title: 'The same day, prepared', text: 'The shop gives suggestions 300 ms. If there’s no answer, it shows the page without them. Hardly anyone notices.', on: ['you', 'shop', 'db'], wires: ['you-shop', 'shop-db'], tone: 'srv', off: ['shop-tips'], say: [[182, 40, 'gave up after 300 ms', 'srv']] },
+  ]} cap="50 requests a second, and a pool of 200 threads, which is the default in Spring Boot." />
+
+## Slow is worse than down
+
+If a service is down, you get an error at once, and your thread is free again. If it’s slow, your thread waits. Busy threads are simply requests per second times seconds per request:
+
+<Bars unit="threads" rows={[
+  ['Answers in 0.1 s', [['', 5, 'srv']]],
+  ['Answers in 4 s', [['200', 200, 'dns']]],
+  ['Answers in 30 s', [['1,500 needed, and you have 200', 1500, 'bad']]],
+]} cap="At 50 requests a second. The traffic didn’t change at all. Only the waiting did." />
+
+This spreads. Your callers now wait for you, so their threads fill up too. It’s called a **cascading failure**, and the first cause may be a service nobody thought important.
+
+Virtual threads don’t save you. You’ll have enough threads, but the waiting requests still hold memory, and connections from a pool that has a limit too.
+
+## Timeouts: the one you can’t skip
+
+A timeout is how long you’re willing to wait. You need two:
+
+| Timeout | Waits for | Usual size |
+|---|---|---|
+| Connect | A connection to open | Short. Inside a data centre that’s quick, or it doesn’t happen |
+| Read, or the whole request | The answer | Depends on the service |
+
+**Check yours today.** Java’s `HttpClient` waits for ever if you set nothing. gRPC sets no limit by default either. In Spring Boot you can set both for all clients at once:
+
+```
+spring.http.clients.connect-timeout=1s
+spring.http.clients.read-timeout=2s
+```
+
+How long is right? Amazon’s way: look at how long the service really takes. If you accept that one call in 1,000 gets cut off by mistake, take the time that 99.9% of calls stay under, and add a little.
+
+### One budget for the whole request
+
+The user waits perhaps two seconds. If you call three services in a row and each may take two seconds, that’s six. The user is long gone, and you’re still working for them.
+
+<Bars unit="ms" rows={[
+  ['Limit per call', [['login 2,000', 2000, 'dns'], ['order 2,000', 2000, 'dns'], ['price 2,000', 2000, 'dns']]],
+  ['Budget for all', [['2,000 for all', 2000, 'srv']]],
+]} cap="Give the request a deadline when it arrives. Each call gets only what’s left." />
+
+This is called a **deadline**, and it should travel with the request, so that a service at the end can stop when nobody is waiting any more. gRPC can pass it on by itself, and in Java and Go it does so by default. With plain HTTP you send a header of your own.
+
+## Retries: help or fuel?
+
+Many failures are over in a moment: a lost packet, a server that’s restarting. Then trying again is right. But first ask two things.
+
+<Grid items={[
+  ['May I send it twice?', 'lock', ['GET, PUT, DELETE: yes', 'POST: only with an idempotency key', 'After a timeout you don’t know whether it worked']],
+  ['Could it work next time?', 'dns', ['503, 429, a timeout, no connection: maybe', '400, 401, 404, 422: never. It’s the same request']],
+]} />
+
+<StormLab />
+
+When a service is struggling, retries can finish it off. And they **multiply**. Suppose the page, the shop and the payment service each try four times:
+
+<Hops items={[
+  ['One click', '', 'you'],
+  ['The page tries 4 times', '4 calls to the shop', 'you'],
+  ['The shop tries 4 times for each', '4 × 4 = 16 calls to payment', 'dns'],
+  ['Payment tries 4 times for each', '4 × 4 × 4 = 64 queries to a database that was already too slow', 'bad'],
+]} />
+
+So there are four rules:
+
+- **Retry in one layer only**, and let the others pass the error on.
+- **Wait longer each time**: 100 ms, 200, 400, up to a maximum. That’s called exponential backoff.
+- **Add a random bit**, called **jitter**. Otherwise a thousand clients that failed together come back together, again and again.
+- **Set a budget.** For example, retries may be at most a tenth of all calls. When most calls fail, retrying isn’t the answer.
+
+```java
+long wait = Math.min(maxMs, baseMs * (1L << attempt));   // 100, 200, 400 …
+Thread.sleep(ThreadLocalRandom.current().nextLong(wait + 1)); // anything from 0 to that
+```
+
+Spring Framework 7 has it built in: `@Retryable(maxRetries = 2, delay = 100, multiplier = 2, jitter = 50, maxDelay = 1000)`.
+
+## Circuit breaker: stop asking
+
+If the last hundred calls failed, the next one will too. A circuit breaker stands in front of the call and watches. It has three states:
+
+<Hops items={[
+  ['Closed', 'All is well, and calls go through. It counts how many fail, or are too slow.', 'srv'],
+  ['Open', 'Too many failed. Now every call fails at once, without being sent. Your threads stay free, and the other side can recover.', 'bad'],
+  ['Half-open', 'After a pause it lets a few calls through as a test. If they work, it closes. If not, it opens again.', 'dns'],
+]} />
+
+The names come from the fuse box. A **closed** circuit is the good one, since the current flows.
+
+| Resilience4j setting | Default | What to think about |
+|---|---|---|
+| Failures that open it | 50% | |
+| Counted over | The last 100 calls | With little traffic, 100 calls take very long. Make it smaller |
+| Too slow means | 60 seconds | Far too long for most services. Set it yourself |
+| Stays open for | 60 seconds | Perhaps 10 is enough |
+
+Is it always a good idea? Amazon’s engineers are careful with it. A breaker makes your system behave in two different ways, and the second one is hard to test. They often prefer the retry budget from above. A breaker is worth most where you have a **good answer without** the other service.
+
+## Bulkhead: a limit for each neighbour
+
+A ship has walls inside, so that one hole doesn’t sink it. Do the same with threads: at most 20 of your 200 may wait for suggestions at any time. The 21st is turned away at once. Then a slow neighbour costs you 20 threads and not all of them.
+
+```java
+@Bulkhead(name = "tips", fallbackMethod = "noTips")
+@CircuitBreaker(name = "tips", fallbackMethod = "noTips")
+public List<Tip> tips(long productId) {
+    return http.get().uri("/tips/{id}", productId)
+               .retrieve().body(new ParameterizedTypeReference<>() {});
+}
+
+List<Tip> noTips(long productId, Exception e) { return List.of(); }
+```
+
+Spring Framework 7 has a small one on board, `@ConcurrencyLimit(20)`. It makes the others wait for a free place, just as a [connection pool](/networks/http-versions) does. That’s fine as long as they don’t wait for long.
+
+## What do you show then?
+
+The tools above decide **when** to give up. What happens next is a question about your product:
+
+| Missing | Show |
+|---|---|
+| Suggestions | Nothing, or the bestsellers |
+| Number in stock | “We’ll check this at checkout” |
+| Delivery date | The last known one, marked as an estimate |
+| Payment | The truth: “We couldn’t reach the bank. You haven’t been charged” |
+
+Say the last one only if it’s true. After a timeout you don’t know. Then it’s “We’re checking your payment”, and you look it up afterwards.
+
+A fallback that runs once a year is probably broken. Switch the other service off on purpose now and then, in a test environment, and look at the page.
+
+## When you’re the slow one
+
+Now the other side. More requests come in than you can handle. A long queue feels kind, but it’s a trap. With 10 places in the queue for every thread, and 100 ms of work each, the last in line waits for more than a second. By then the caller has given up, and you do the work for nobody.
+
+<Bars unit="ms" rows={[
+  ['No queue', [['100', 100, 'srv']]],
+  ['Queue of 10 per thread', [['1,000 waiting', 1000, 'bad'], ['100', 100, 'srv']]],
+]} cap="The example is from Google’s SRE book. For steady traffic it recommends a queue of half the number of threads, or less." />
+
+Better: say no early. Answer **503** as soon as too many requests are running. That’s **load shedding**. The ones you accept stay fast, and the others know at once. Drop what matters least first: a background job before a customer who wants to pay.
+
+This also protects you from yourself. A server that’s too busy to answer its health check gets restarted, and then the rest get its traffic. So the **liveness** check, which decides about restarts, must never ask the database or another service. Otherwise one slow database restarts your whole fleet.
+
+<Note>
+**If you only do three things:** set a timeout on every call, retry in one place only and with jitter, and write down for each neighbour what you show without it. The rest can come later.
+</Note>
+
+## See it yourself
+
+```
+# this page answers after 5 seconds. You're willing to wait 2
+curl -s -o /dev/null -w '%{http_code} after %{time_total}s\n' \
+  --max-time 2 https://httpbin.org/delay/5
+```
+
+You get `000 after 2.0s`. Now try it on your own service. Put a `Thread.sleep(30_000)` into a small fake neighbour, send some traffic, and take a [thread dump](/os/debugging). Then add a timeout and do it again.
+
+## Say it in an interview
+
+<Say>
+“A slow dependency is worse than a dead one, because my threads wait for it until none are left. So each call gets a connect timeout and a read timeout, taken from the real latency, and the whole request has a deadline.
+
+I retry only what can be repeated safely and might work next time, with exponential backoff and jitter, and only in one layer. Otherwise three layers with four tries make 64 calls out of one.
+
+A circuit breaker stops calls to something that’s failing, and a bulkhead limits how many threads one dependency can hold. For each I decide what the user sees instead. On my own side I keep queues short and answer 503 early, so the requests I accept stay fast.”
+</Say>
+
+## Check yourself
+
+<Q q="Why can a slow service hurt more than one that’s down?">An error frees your thread at once. A slow answer keeps it. Soon all threads are waiting, and pages that don’t even use that service stop too.</Q>
+<Q q="Three services call each other, and each makes up to 4 attempts. How many calls can reach the last one for a single click?">4 × 4 × 4 = 64, if the page, the front service and the middle service all retry. That’s why only one layer should.</Q>
+<Q q="Why add a random wait to retries?">Clients that failed at the same moment would otherwise all come back at the same moment, and cause the next failure.</Q>
+<Q q="A payment call times out. May you show “You haven’t been charged”?">No. The request may have worked, and only the answer was lost. Ask again with the same idempotency key, or look up the payment.</Q>
+<Q q="What does an open circuit breaker do?">It fails each call at once without sending it. After a pause it lets a few through as a test.</Q>
+<Q q="Your liveness check runs a query on the database. What’s the danger?">If the database gets slow, all copies of your app fail the check and are restarted together. The outage gets bigger, and restarting them doesn’t help the database.</Q>

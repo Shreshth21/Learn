@@ -10,7 +10,9 @@ sources:
   - ['Java API: Thread', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html']
   - ['JEP 444: virtual threads', 'https://openjdk.org/jeps/444']
   - ['JEP 491: virtual threads without pinning', 'https://openjdk.org/jeps/491']
+  - ['Java Language Specification: exceptions nobody catches', 'https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html']
 ---
+import PoolLab from '../../components/labs/PoolLab.astro'
 
 <Walk label="One server process with two threads" h={252}
   nodes={{ t1: [62, 56, 'Thread 1', 'thread', 'you'], t2: [62, 176, 'Thread 2', 'thread', 'dns'], core: [180, 116, 'One core', 'cpu', 'srv'], db: [302, 116, 'Database', 'db', 'mid'] }}
@@ -32,6 +34,8 @@ Threads live inside a process. They share nearly everything.
   ['Private to each thread', 'you', ['Its stack: local variables', 'Its registers, including where it is in the code']],
 ]} />
 
+<PoolLab />
+
 Sharing makes it cheap to pass data around. It’s also the source of nearly every threading bug: two threads changing the same object at once (lesson 5).
 
 | | Process | Thread |
@@ -39,8 +43,10 @@ Sharing makes it cheap to pass data around. It’s also the source of nearly eve
 | Memory | Own | Shared with its siblings |
 | Create and switch | Slower | Faster |
 | Talk to another | Needs help from the kernel | Just use the same variable |
-| If one crashes | Others survive | Can bring down the whole process |
+| If one crashes | Others survive | A memory fault in native code ends the whole process |
 | Good for | Isolation | Sharing work |
+
+**In Java, an exception is a different story.** If nobody catches it, only that thread ends and the rest carries on. That’s how a background worker dies quietly: the app looks healthy, and the job it did simply stops happening. So catch and log in every worker, and watch that the work gets done.
 
 A browser uses separate processes for different sites, so a broken or hostile page can’t easily reach the others. A Java server uses threads, because requests share caches and connection pools.
 
@@ -99,7 +105,7 @@ So a server can have a huge number of them, one per request.
 - They help when threads mostly **wait**. They don’t make calculations faster.
 - Don’t pool them. They’re cheap: create one per task.
 - Limits still matter. Use a semaphore to protect the database from a flood.
-- In Java 21 to 23, a virtual thread that blocked inside `synchronized` held on to its carrier (**pinning**). Java 24 fixed that.
+- In Java 21 to 23, a virtual thread that blocked inside `synchronized` held on to its carrier (**pinning**). Java 24 fixed that. A few rare cases remain, such as blocking while a class is being loaded.
 
 ## See it yourself
 
@@ -107,8 +113,11 @@ So a server can have a huge number of them, one per request.
 # threads of one process (Linux)
 ps -T -p <pid>
 
-# all threads of a Java process, and what each is doing
+# all ordinary threads of a Java process, and what each is doing
 jstack <pid>
+
+# the same, with virtual threads too (jstack leaves them out)
+jcmd <pid> Thread.dump_to_file -format=json threads.json
 
 # context switches per second: the "cs" column
 vmstat 1

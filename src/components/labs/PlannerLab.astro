@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/query-plans. Rules in src/labs/planner.ts, picture in src/labs/planner.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/planner.ui'
+---
+<Play name="planner" lesson="dbms/query-plans" ui={ui}
+  how="A million orders and a good index. The planner works out the cost of both ways and takes the cheaper one. You decide how many rows match."
+  cap="PostgreSQL’s own cost formula with its default settings, for the table in this lesson. A cost is a score, not a time. Bitmap scans, the way in between, are left out." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('planner', () => import('../../labs/planner.ui'))
+</script>

@@ -1,0 +1,312 @@
+---
+n: 13
+title: Writing SQL
+short: Joins, grouping, window functions, and the traps in each
+part: Tables and design
+minutes: 35
+intro: A wrong query rarely fails. It returns a number, the number looks fine, and someone builds a report on it. This lesson is about writing queries whose answers you can trust.
+sources:
+  - ['PostgreSQL: joins, WHERE, GROUP BY and HAVING', 'https://www.postgresql.org/docs/current/queries-table-expressions.html']
+  - ['PostgreSQL: SELECT, step by step', 'https://www.postgresql.org/docs/current/sql-select.html']
+  - ['PostgreSQL: aggregate functions and NULL', 'https://www.postgresql.org/docs/current/functions-aggregate.html']
+  - ['PostgreSQL: IN, NOT IN and EXISTS', 'https://www.postgresql.org/docs/current/functions-subquery.html']
+  - ['PostgreSQL: window functions, a tutorial', 'https://www.postgresql.org/docs/current/tutorial-window.html']
+  - ['PostgreSQL: window functions, all of them', 'https://www.postgresql.org/docs/current/functions-window.html']
+  - ['PostgreSQL: WITH queries', 'https://www.postgresql.org/docs/current/queries-with.html']
+  - ['PostgreSQL: LIMIT and OFFSET', 'https://www.postgresql.org/docs/current/queries-limit.html']
+  - ['Spring: JdbcClient', 'https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html']
+---
+import FanoutLab from '../../components/labs/FanoutLab.astro'
+
+<Walk label="One query, from many rows to a short answer" h={252}
+  nodes={{ o: [56, 60, 'orders', 'table', 'srv'], c: [56, 180, 'customers', 'table', 'srv'], q: [184, 120, 'The query', 'tool', 'dns'], a: [310, 120, 'Your answer', 'laptop', 'you'] }}
+  wires={['o-q', 'c-q', 'q-a']}
+  steps={[
+    { title: 'Bring the rows together', text: '“Which cities spent more than 100,000 on paid orders?” FROM and JOIN come first. Each order gets its customer’s city next to it.', on: ['o', 'c', 'q'], wires: ['o-q', 'c-q'], tone: 'srv', say: [[184, 54, '1,000 rows', 'srv']] },
+    { title: 'WHERE throws rows away', text: 'Only paid orders stay. This looks at one row at a time, so it can’t know any totals yet.', on: ['q'], say: [[184, 54, '940 rows', 'dns']] },
+    { title: 'GROUP BY makes piles', text: 'One pile per city. From here on, a single order no longer exists. Only piles do.', on: ['q'], say: [[184, 54, '3 piles', 'dns']] },
+    { title: 'HAVING throws piles away', text: 'Now there are totals, so now you can ask for “more than 100,000”.', on: ['q'], say: [[184, 54, '2 piles', 'dns']] },
+    { title: 'SELECT comes nearly last', text: 'It picks what to show from each pile. Then ORDER BY sorts, and LIMIT cuts.', on: ['q', 'a'], wires: ['q-a'], tone: 'you', say: [[250, 54, '2 rows, sorted', 'you']] },
+  ]} cap="Example numbers. The database may work in a different order to be faster, but the answer is always as if it went like this." />
+
+## The order it really runs in
+
+You write SELECT first. It runs almost last. Most confusing errors come from that one fact.
+
+| Step | What it sees | So this fails |
+|---|---|---|
+| FROM, JOIN | All rows of the tables | |
+| WHERE | One row at a time | `WHERE sum(total) > 500` |
+| GROUP BY | Rows, sorted into piles | |
+| HAVING | One pile at a time | |
+| SELECT, window functions | What’s left | `WHERE city_total > 500`, if you named it in SELECT |
+| ORDER BY, LIMIT | The finished rows | |
+
+A name you make up in SELECT doesn’t exist yet when WHERE runs. ORDER BY comes later, so there it works.
+
+## Joins: which rows survive?
+
+These two small tables are used in the rest of this lesson. Look at the odd ones: Meera never ordered, and order 4 has no customer.
+
+| customers | id | city |
+|---|---|---|
+| Asha | 1 | Pune |
+| Ravi | 2 | Delhi |
+| Meera | 3 | Pune |
+
+| orders | customer_id | total | status |
+|---|---|---|---|
+| 1 | 1 | 500 | paid |
+| 2 | 1 | 300 | paid |
+| 3 | 2 | 900 | cancelled |
+| 4 | NULL | 200 | paid |
+
+A join puts matching rows next to each other. The kinds of join differ in one thing: what happens to rows with no partner.
+
+<Grid items={[
+  ['JOIN', 'you', ['Only pairs', 'Asha 1, Asha 2, Ravi 3', 'Meera and order 4 are gone']],
+  ['LEFT JOIN', 'srv', ['Pairs, and all customers', 'Meera stays, with NULL as her order', 'Order 4 is gone']],
+  ['FULL JOIN', 'dns', ['Pairs, and all of both', 'Meera stays, order 4 stays', 'Good for finding what doesn’t match']],
+]} />
+
+<FanoutLab />
+
+There’s also `RIGHT JOIN`, a LEFT JOIN written the other way round, and `CROSS JOIN`, which pairs every row with every other. A forgotten join condition can give you the last one by accident.
+
+### A condition in the wrong place
+
+“All customers, and how many paid orders each has.” Two queries, one small difference:
+
+<Term lines={[
+  ['bad', 'LEFT JOIN orders o ON o.customer_id = c.id'],
+  ['bad', "WHERE o.status = 'paid'"],
+  ['bad', '→ Asha 2'],
+  '---',
+  ['srv', 'LEFT JOIN orders o ON o.customer_id = c.id'],
+  ['srv', "              AND o.status = 'paid'"],
+  ['srv', '→ Asha 2, Ravi 0, Meera 0'],
+]} cap="A condition in ON decides which rows count as partners. A condition in WHERE comes after the join and throws whole rows away." />
+
+In the first query, Meera’s order is NULL after the join. NULL isn’t ‘paid’, so WHERE removes her. The LEFT JOIN has quietly turned into a plain JOIN. If you filter the right-hand table of a LEFT JOIN, do it in `ON`.
+
+### When a join counts things twice
+
+This one makes wrong reports. Order 1 has two items, a book and a pen. Join orders with their items, and order 1 appears **twice**, once per item, each time with its total of 500.
+
+<Bars unit="rupees" rows={[
+  ['sum(total) from orders', [['1,900', 1900, 'srv']]],
+  ['The same sum after JOIN items', [['1,900', 1900, 'srv'], ['500', 500, 'bad']]],
+]} cap="Same orders, same column, no error. Order 1 was simply counted once for each of its items." />
+
+This is called **fan-out**. The rule: a join to the “many” side repeats the rows of the “one” side. `DISTINCT` is the tempting fix and the wrong one, because two different orders can both cost 500. Add up each side by itself first, then join the results:
+
+```sql
+SELECT o.id, o.total, i.pieces
+FROM orders o
+JOIN (SELECT order_id, sum(qty) AS pieces
+      FROM items GROUP BY order_id) i
+  ON i.order_id = o.id;
+```
+
+## Grouping
+
+GROUP BY turns many rows into one row per pile. So everything in SELECT must either be what the pile is about, or a sum over the pile.
+
+```sql
+SELECT c.city, count(*) AS orders, sum(o.total) AS spent
+FROM orders o
+JOIN customers c ON c.id = o.customer_id
+WHERE o.status = 'paid'
+GROUP BY c.city
+HAVING sum(o.total) > 500;
+-- Pune, 2, 800
+```
+
+Ask for `o.id` here and PostgreSQL refuses: which of the two orders should it show? **WHERE** filters rows before the piles are made, **HAVING** filters piles. If a condition works in both, put it in WHERE, so fewer rows get grouped.
+
+### NULL in counts and sums
+
+| You write | It counts |
+|---|---|
+| `count(*)` | Rows, whatever is in them |
+| `count(o.id)` | Rows where o.id isn’t NULL |
+| `count(DISTINCT city)` | Different cities, without NULL |
+
+After a LEFT JOIN this matters. Meera has one row, filled with NULLs. `count(*)` says she has 1 order. `count(o.id)` says 0.
+
+Two more surprises. `sum()` over no rows is **NULL**, not 0, so write `coalesce(sum(total), 0)`. And `avg()` skips NULLs, so an unanswered question doesn’t count as a zero.
+
+Several totals in one go:
+
+```sql
+SELECT count(*) AS total,
+       count(*) FILTER (WHERE status = 'paid') AS paid,
+       count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+FROM orders;
+```
+
+`FILTER` is standard SQL, but not every database has it. The older way does the same: `count(CASE WHEN status = 'paid' THEN 1 END)`.
+
+## Questions inside questions
+
+### Is there one? EXISTS
+
+“Which customers never ordered?” This looks right:
+
+<Term lines={[
+  ['bad', 'WHERE id NOT IN (SELECT customer_id FROM orders)'],
+  ['bad', '→ no rows at all'],
+  '---',
+  ['srv', 'WHERE NOT EXISTS (SELECT 1 FROM orders o'],
+  ['srv', '                  WHERE o.customer_id = c.id)'],
+  ['srv', '→ Meera'],
+]} cap="One order without a customer is enough to break the first one." />
+
+Why? NULL means “unknown”. Is 3 different from an unknown number? Also unknown. So with a single NULL in the list, `NOT IN` can never say “true”, and you get nothing. No error either. `NOT EXISTS` has no such problem, so make it your habit.
+
+`EXISTS` only asks whether there’s at least one row. The database can usually stop at the first match, and nothing gets counted twice, as it might with a join.
+
+### Giving a step a name: WITH
+
+A long query is easier to read as steps. `WITH` gives a step a name, and is called a **CTE** (common table expression).
+
+```sql
+WITH paid AS (
+  SELECT customer_id, sum(total) AS spent
+  FROM orders WHERE status = 'paid'
+  GROUP BY customer_id
+)
+SELECT c.name, coalesce(p.spent, 0) AS spent
+FROM customers c
+LEFT JOIN paid p ON p.customer_id = c.id;
+```
+
+In PostgreSQL, a step that’s used once is normally merged into the main query, so naming it costs nothing. A step that’s used twice is worked out once and kept. `WITH RECURSIVE` can even refer to itself. That’s how you walk down a tree, such as a category and everything below it.
+
+## Window functions
+
+GROUP BY gives you one row per pile, and the single rows are gone. Often you want both: every order, and next to it something about its pile. That’s a **window function**. It looks at other rows, but doesn’t merge them.
+
+<Parts parts={[
+  ['row_number()', 'you', 'What to work out.', 'Here: count 1, 2, 3. It could also be sum(total) or avg(total).'],
+  [' OVER (', null],
+  ['PARTITION BY customer_id', 'lock', 'The pile.', 'Start again for each customer. Leave it out, and all rows are one pile.'],
+  [' ', null],
+  ['ORDER BY created_at DESC', 'dns', 'The order inside the pile.', 'Newest first.'],
+  [')', null],
+]} />
+
+### The latest order of each customer
+
+You’ll need this one again and again: the newest, the largest or the top three **per something**. Number the rows inside each pile, then keep number 1.
+
+```sql
+SELECT * FROM (
+  SELECT o.*, row_number() OVER (
+           PARTITION BY customer_id
+           ORDER BY created_at DESC, id DESC) AS pos
+  FROM orders o
+) numbered
+WHERE pos = 1;
+```
+
+The outer query is needed because WHERE runs before window functions. The extra `id DESC` decides ties, so you get the same answer each time.
+
+What should happen when two are equal? There are three ways to number them. For the scores 90, 80, 80 and 70:
+
+| | 90 | 80 | 80 | 70 |
+|---|---|---|---|---|
+| `row_number()` | 1 | 2 | 3 | 4 |
+| `rank()` | 1 | 2 | 2 | 4 |
+| `dense_rank()` | 1 | 2 | 2 | 3 |
+
+### A running total, and the row before
+
+```sql
+SELECT created_at, total,
+       sum(total) OVER (ORDER BY created_at, id) AS so_far,
+       total - lag(total) OVER (ORDER BY created_at, id) AS change
+FROM orders;
+```
+
+| created_at | total | so_far | change |
+|---|---|---|---|
+| 1 March | 500 | 500 | NULL |
+| 4 March | 900 | 1400 | 400 |
+| 5 March | 300 | 1700 | −600 |
+| 6 March | 200 | 1900 | −100 |
+
+`lag()` looks one row back, `lead()` one row ahead. With an ORDER BY inside, `sum()` adds up only to the current row. Rows that tie count as one step and all get the total after the last of them. Adding `id` to the order avoids that.
+
+## Small mistakes with large effects
+
+<Hops items={[
+  ['WHERE coupon = NULL', 'Never true, for any row. Write coupon IS NULL.', 'bad'],
+  ['WHERE status <> ‘paid’', 'Leaves out rows where status is NULL. If you want them, write status IS DISTINCT FROM ‘paid’.', 'bad'],
+  ['BETWEEN ‘2026-03-01’ AND ‘2026-03-31’', 'On a column with a time, it ends at midnight as the 31st begins. You lose almost a whole day. Use >= the first day and < the first day of the next month.', 'bad'],
+  ['LIMIT 10 without ORDER BY', 'You get any ten rows, and perhaps other ones tomorrow. SQL promises no order unless you ask for one.', 'bad'],
+  ['UPDATE without WHERE', 'Changes every row. Run the same WHERE with SELECT count(*) first, and work inside a transaction.', 'bad'],
+]} />
+
+## From Java
+
+Values belong in **parameters**, never glued into the text of the query:
+
+```java
+record Spent(String name, BigDecimal spent) {}
+
+List<Spent> top = jdbcClient.sql("""
+        SELECT c.name, sum(o.total) AS spent
+        FROM orders o JOIN customers c ON c.id = o.customer_id
+        WHERE o.status = :status
+        GROUP BY c.id, c.name
+        ORDER BY spent DESC LIMIT 10
+        """)
+    .param("status", status)
+    .query(Spent.class)
+    .list();
+```
+
+The text and the value travel separately, so a value can never turn into a command. If you glue them together, someone can send `x' OR '1'='1` as a status and read everything. That’s **SQL injection**.
+
+An ORM such as Hibernate writes simple queries for you. For a report with grouping and windows, plain SQL is often shorter, and you can run it in a console to check it.
+
+<Note>
+**How to check a query you don’t trust.** Pick one customer whose answer you can work out by hand. Run the inner part alone and count the rows. If a join gives you more rows than you expected, stop there: any sum after that is wrong.
+</Note>
+
+## See it yourself
+
+```sql
+CREATE TEMP TABLE customers (id int, name text, city text);
+CREATE TEMP TABLE orders (id int, customer_id int,
+  total int, status text, created_at date);
+INSERT INTO customers VALUES
+  (1,'Asha','Pune'), (2,'Ravi','Delhi'), (3,'Meera','Pune');
+INSERT INTO orders VALUES
+  (1,1,500,'paid','2026-03-01'), (2,1,300,'paid','2026-03-05'),
+  (3,2,900,'cancelled','2026-03-04'), (4,NULL,200,'paid','2026-03-06');
+
+-- who never ordered? run it, then delete order 4 and run it again
+SELECT name FROM customers
+WHERE id NOT IN (SELECT customer_id FROM orders);
+```
+
+Then write these three yourself: paid total per city, the latest order of each customer, and each customer’s share of all sales in percent. (For the last one, `sum(sum(total)) OVER ()` is the total of the totals.)
+
+## Say it in an interview
+
+<Say>
+“I think of a query in the order it runs: FROM and JOIN, WHERE, GROUP BY, HAVING, then SELECT with window functions, then ORDER BY and LIMIT. That explains why I can’t filter on an aggregate in WHERE.
+
+With joins I check two things. Which rows have no partner, and does the join multiply rows? If I join orders to items and sum the order total, I count it several times, so I aggregate first and join after. I use NOT EXISTS and not NOT IN, because one NULL makes NOT IN return nothing. For the latest row per group I use row_number, partitioned by the group.”
+</Say>
+
+## Check yourself
+
+<Q q="Why can’t you write WHERE count(*) > 3?">WHERE runs before the rows are grouped, so there’s nothing to count yet. Conditions on a group belong in HAVING.</Q>
+<Q q="You add JOIN items to a sales report and revenue goes up. What happened?">Fan-out. Each order now appears once per item, and its total is added each time. Add up the items per order first, then join.</Q>
+<Q q="Your LEFT JOIN loses the customers without orders. Where do you look?">At a WHERE condition on the orders table. For those customers its columns are NULL, so the condition removes them. Move it into ON.</Q>
+<Q q="What’s the difference between GROUP BY and PARTITION BY?">GROUP BY merges each pile into one row. PARTITION BY only tells a window function which rows belong together, and every row stays.</Q>
+<Q q="How do you get the three most expensive products in each category?">Number them with row_number() OVER (PARTITION BY category ORDER BY price DESC, id) in an inner query, then keep numbers 1 to 3 outside.</Q>
+<Q q="NOT IN with a subquery returns nothing, though you know there are matches. Why?">The subquery contains a NULL. Then “not in the list” can only be false or unknown, never true. Use NOT EXISTS.</Q>

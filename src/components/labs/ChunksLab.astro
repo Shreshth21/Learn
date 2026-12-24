@@ -1,0 +1,12 @@
+---
+/** Lab for ai/rag. Rules in src/labs/chunks.ts, picture in src/labs/chunks.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/chunks.ui'
+---
+<Play name="chunks" lesson="ai/rag" ui={ui}
+  how="A short leave policy is cut into pieces. The best match goes to the model, and nothing else."
+  cap="This search compares words, not meanings, so you can check the scores by hand. Real ones use embeddings and take the best few pieces, not just one." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('chunks', () => import('../../labs/chunks.ui'))
+</script>

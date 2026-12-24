@@ -1,0 +1,12 @@
+---
+/** Lab for networks/http-versions. Rules in src/labs/lanes.ts, picture in src/labs/lanes.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/lanes.ui'
+---
+<Play name="lanes" lesson="networks/http-versions" ui={ui}
+  how="A page needs six files, and each is three packets long. Choose the version, then press the packet that gets lost."
+  cap="Three packets per file, sent in turns. Real files have many more, and the browser gets the lost one again after about one round trip." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('lanes', () => import('../../labs/lanes.ui'))
+</script>

@@ -1,0 +1,336 @@
+{
+  "stages": [
+    {
+      "id": "one-request",
+      "title": "Follow one request",
+      "why": "Everything else hangs on this picture, and you use HTTP every day, so it comes second.",
+      "after": "You can tell the whole story from address bar to answer, and say whether DNS, the connection, the certificate or the app is at fault.",
+      "lessons": [
+        {
+          "id": "networks/type-a-url",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "networks/http",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "networks/dns",
+          "status": "live"
+        },
+        {
+          "id": "networks/ip-addresses",
+          "status": "live"
+        },
+        {
+          "id": "networks/tcp-udp",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "networks/https-tls",
+          "status": "live",
+          "core": true
+        }
+      ]
+    },
+    {
+      "id": "inside-the-server",
+      "title": "What your server is doing",
+      "why": "The request has arrived. Now see what the machine does with it, because pools, timeouts and slow queries all come down to threads, memory and waiting.",
+      "after": "You can explain exit code 137, size a thread pool, and say what happens between write() and the disk.",
+      "lessons": [
+        {
+          "id": "os/what-an-os-does",
+          "status": "live"
+        },
+        {
+          "id": "os/processes",
+          "status": "live"
+        },
+        {
+          "id": "os/threads",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "os/memory",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "os/jvm-memory",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "os/files-and-io",
+          "status": "live"
+        }
+      ]
+    },
+    {
+      "id": "store-and-find",
+      "title": "Store it and find it again",
+      "why": "A slow API is very often a slow query. This builds on pages and memory from the stage before.",
+      "after": "You can design a few tables, write the query, read its plan and pick the right index.",
+      "lessons": [
+        {
+          "id": "dbms/what-a-dbms-does",
+          "status": "live"
+        },
+        {
+          "id": "dbms/tables-and-keys",
+          "status": "live"
+        },
+        {
+          "id": "dbms/sql-queries",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/storage",
+          "status": "live"
+        },
+        {
+          "id": "dbms/indexes",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/query-plans",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/app-and-database",
+          "status": "gap",
+          "title": "Your app and the database: pools, ORMs and N+1",
+          "why": "An empty connection pool can stop a healthy service, and an ORM can send 500 queries for one page.",
+          "priority": "should"
+        },
+        {
+          "id": "dbms/normalization",
+          "status": "live"
+        }
+      ]
+    },
+    {
+      "id": "many-at-once",
+      "title": "Many people at once",
+      "why": "Two threads losing an update and two transactions losing one are the same bug. Learn them side by side, not two courses apart.",
+      "after": "You can stop a double booking in Java and in SQL, and explain which tool you chose and why.",
+      "lessons": [
+        {
+          "id": "os/races-and-locks",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/transactions",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "os/deadlocks",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/isolation",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/locks-and-mvcc",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "os/thread-pools",
+          "status": "gap",
+          "title": "Thread pools and async work in Java",
+          "why": "What happens when the queue is full, and how to combine several slow calls.",
+          "priority": "should"
+        }
+      ]
+    },
+    {
+      "id": "reliable-apis",
+      "title": "APIs other people depend on",
+      "why": "You now know what happens on both sides of a call. This is about making that call safe, clear and able to survive a bad day.",
+      "after": "You can design an endpoint, say who may call it, and keep it standing when a service behind it is slow.",
+      "lessons": [
+        {
+          "id": "networks/api-design",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "networks/auth",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "networks/http-versions",
+          "status": "live"
+        },
+        {
+          "id": "networks/resilience",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "networks/realtime-grpc",
+          "status": "live"
+        },
+        {
+          "id": "networks/web-security",
+          "status": "gap",
+          "title": "The attacks you must block yourself",
+          "why": "SQL injection, XSS, reading other people’s data by changing an id, and where to keep secrets.",
+          "priority": "should"
+        }
+      ]
+    },
+    {
+      "id": "beyond-one-machine",
+      "title": "Grow past one machine",
+      "why": "Copies, caches and queues only make sense once you know what one machine can do and what a transaction promises.",
+      "after": "You can take one app and one database to many of each, and say what you give up at every step.",
+      "lessons": [
+        {
+          "id": "networks/front-of-server",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/caching",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/recovery",
+          "status": "live"
+        },
+        {
+          "id": "dbms/scaling",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/messaging",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "dbms/consensus",
+          "status": "gap",
+          "title": "Who is in charge? Leaders, locks and clocks",
+          "why": "How several servers agree on one leader, and why a simple Redis lock can fail you.",
+          "priority": "should"
+        },
+        {
+          "id": "dbms/choosing-a-database",
+          "status": "live",
+          "core": true
+        }
+      ]
+    },
+    {
+      "id": "run-and-fix",
+      "title": "Run it, and fix it at 2 am",
+      "why": "Debugging uses everything so far, so it comes after the parts it checks. These are the most hands-on lessons on the site.",
+      "after": "You can ship a change safely, spot trouble before users do, and find the cause in a fixed order.",
+      "lessons": [
+        {
+          "id": "os/ipc-and-containers",
+          "status": "live"
+        },
+        {
+          "id": "os/scheduling",
+          "status": "live"
+        },
+        {
+          "id": "networks/cloud",
+          "status": "live"
+        },
+        {
+          "id": "os/kubernetes",
+          "status": "gap",
+          "title": "Kubernetes for the person who writes the app",
+          "why": "Probes, memory limits and rollouts decide whether your release goes well.",
+          "priority": "should"
+        },
+        {
+          "id": "dbms/migrations",
+          "status": "live"
+        },
+        {
+          "id": "networks/observability",
+          "status": "live"
+        },
+        {
+          "id": "networks/debugging",
+          "status": "live",
+          "core": true
+        },
+        {
+          "id": "os/debugging",
+          "status": "live",
+          "core": true
+        }
+      ]
+    },
+    {
+      "id": "build-with-ai",
+      "title": "Build with AI",
+      "why": "It reuses streaming, caching, indexes and access rights, so it is easy by now. The first three lessons need nothing, so read them whenever you want a change.",
+      "after": "You can build a feature on top of a model, keep its cost and risk in check, and defend the design.",
+      "lessons": [
+        {
+          "id": "ai/how-llms-work",
+          "status": "live"
+        },
+        {
+          "id": "ai/tokens-and-sampling",
+          "status": "live"
+        },
+        {
+          "id": "ai/prompting",
+          "status": "live"
+        },
+        {
+          "id": "ai/embeddings",
+          "status": "live"
+        },
+        {
+          "id": "ai/rag",
+          "status": "live"
+        },
+        {
+          "id": "ai/tools-and-agents",
+          "status": "live"
+        },
+        {
+          "id": "ai/quality-and-safety",
+          "status": "live"
+        },
+        {
+          "id": "ai/inside-the-transformer",
+          "status": "live"
+        },
+        {
+          "id": "ai/fine-tuning",
+          "status": "live"
+        },
+        {
+          "id": "ai/ai-in-production",
+          "status": "live"
+        }
+      ]
+    }
+  ]
+}

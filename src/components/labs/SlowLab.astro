@@ -1,0 +1,12 @@
+---
+/** Lab for os/debugging. Rules in src/labs/slow.ts, picture in src/labs/slow.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/slow.ui'
+---
+<Play name="slow" lesson="os/debugging" ui={ui}
+  how="CPU, memory, disk, or none of them. Pick your commands well, because you only get two."
+  cap="Example output, shortened. Each machine has 4 cores and 16 GB. In vmstat, r is threads that want a core, b is threads that are stuck, and si and so are swapping." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('slow', () => import('../../labs/slow.ui'))
+</script>

@@ -11,6 +11,7 @@ sources:
   - ['pgvector: vector search in PostgreSQL', 'https://github.com/pgvector/pgvector']
   - ['Cormack et al.: reciprocal rank fusion', 'https://doi.org/10.1145/1571941.1572114']
 ---
+import ArrowsLab from '../../components/labs/ArrowsLab.astro'
 
 <Walk label="Finding the closest text on a map of meaning" h={260}
   nodes={{ q: [180, 70, 'I can’t log in', 'search', 'you'], a: [70, 70, 'Reset password', 'file', 'lock'], b: [280, 180, 'Refund rules', 'file', 'lock'], c: [90, 185, 'Account locked', 'file', 'lock'] }}
@@ -46,6 +47,8 @@ The usual measure is **cosine similarity**. It looks at the direction in which t
   ['Near 0', 'mid', ['At a right angle', 'Nothing in common']],
   ['Near −1', 'bad', ['Opposite directions', 'Rare with real text']],
 ]} />
+
+<ArrowsLab />
 
 A tiny example with two numbers each:
 

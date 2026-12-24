@@ -11,6 +11,7 @@ sources:
   - ['PostgreSQL 18 released: uuidv7', 'https://www.postgresql.org/about/news/postgresql-18-released-3142/']
   - ['Codd: A Relational Model of Data for Large Shared Data Banks (1970)', 'https://doi.org/10.1145/362384.362685']
 ---
+import OrphanLab from '../../components/labs/OrphanLab.astro'
 
 <Walk label="A foreign key protecting the data" h={240}
   nodes={{ o: [80, 110, 'orders', 'table', 'you'], c: [280, 110, 'customers', 'table', 'srv'] }}
@@ -51,6 +52,8 @@ What matters is **how many** on each side:
   ['Many to many', 'dns', ['A book in many orders, an order with many books', 'Make a table in between: order_items', 'It holds both keys, plus the quantity']],
   ['One to one', 'srv', ['A person and their passport', 'A foreign key that is also unique', 'Or simply the same table']],
 ]} />
+
+<OrphanLab />
 
 ```sql
 CREATE TABLE customers (
@@ -137,7 +140,7 @@ What should happen when the row a foreign key points to is deleted?
 
 ## A little relational algebra
 
-It’s the maths behind SQL, and it comes up in exams and some interviews.
+It’s the maths behind SQL. The database turns every query into these few operations, so they help you read a plan.
 
 | Operation | Symbol | In SQL |
 |---|---|---|

@@ -8,11 +8,16 @@ intro: A program is a file on the disk. A process is that program alive, with it
 sources:
   - ['Linux manual: fork', 'https://man7.org/linux/man-pages/man2/fork.2.html']
   - ['Linux manual: execve', 'https://man7.org/linux/man-pages/man2/execve.2.html']
+  - ['GCC manual: from source to executable', 'https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html']
+  - ['Linux manual: the dynamic linker', 'https://man7.org/linux/man-pages/man8/ld.so.8.html']
+  - ['Linux manual: ldd', 'https://man7.org/linux/man-pages/man1/ldd.1.html']
+  - ['JVM specification: loading and linking', 'https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html']
   - ['Linux manual: wait and zombies', 'https://man7.org/linux/man-pages/man2/wait.2.html']
   - ['Linux manual: signals', 'https://man7.org/linux/man-pages/man7/signal.7.html']
   - ['Bash manual: exit status and signals', 'https://www.gnu.org/software/bash/manual/html_node/Exit-Status.html']
   - ['Kubernetes: how pods are stopped', 'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/']
 ---
+import ZombieLab from '../../components/labs/ZombieLab.astro'
 
 <Walk label="A shell starting a command" h={252}
   nodes={{ sh: [60, 70, 'Shell', 'app', 'you'], kid: [290, 70, 'Child', 'box', 'dns'], prog: [290, 178, 'ls program', 'file', 'srv'] }}
@@ -24,6 +29,30 @@ sources:
     { title: 'The parent waits', text: 'ls prints the files. The shell sleeps meanwhile, using no CPU.', on: ['sh', 'kid'], say: [[60, 24, 'wait()', 'you'], [290, 24, 'running ls', 'srv']] },
     { title: 'The child ends', text: 'It leaves a number behind: 0 means fine, anything else means a problem. The shell reads it and shows the next prompt.', on: ['sh'], wires: ['sh-kid'], tone: 'dns', dash: true, say: [[175, 46, 'exit code 0', 'dns']] },
   ]} />
+
+<ZombieLab />
+
+## From code to a running program
+
+You write text, and the CPU runs machine code. For a program in C, this is what happens in between:
+
+<Hops items={[
+  ['Compile', 'Every source file becomes an object file: machine code, with gaps where it calls something from elsewhere.', 'you'],
+  ['Link', 'The linker joins the object files, fills the gaps and writes one program file.', 'you'],
+  ['Load', 'You start it. The kernel sets up the process and maps the file into its memory. This is the exec from above.', 'dns'],
+  ['Find the libraries', 'The dynamic linker looks for the shared libraries the program needs and loads them. Only then does your code start.', 'mid'],
+]} />
+
+A library, such as the one behind `printf`, can get in at the second step or at the last one. On Linux, the last one is the default:
+
+<Grid items={[
+  ['Static: at step 2', 'you', ['The library’s code is copied into your program', 'A bigger file that brings what it needs', 'A fix in the library? Build again']],
+  ['Dynamic: at step 4', 'dns', ['The program only notes the library’s name', 'It’s looked up at every start', 'One copy serves all programs, and so does one fix', 'If it’s missing, the program won’t start']],
+]} />
+
+**Where you’ll meet this:** a program runs on your laptop, but in a small container it stops with `error while loading shared libraries`. The program is fine. The image just lacks a library that your laptop has. `ldd ./app` lists what a program needs. Don’t use it on a file you don’t trust, because it may run that file.
+
+**Java** moves most of this to later. The compiler makes bytecode, and the JVM loads and links classes while the program runs. So a missing library shows up as `NoClassDefFoundError`, possibly hours after the start.
 
 ## What a process has
 
@@ -120,6 +149,7 @@ When it ends, the kernel keeps its exit status until the parent collects it with
 ## Check yourself
 
 <Q q="What’s the difference between a program and a process?">A program is a file. A process is a running instance of it, with memory and state. You can have five processes of the same program.</Q>
+<Q q="A program stops at once with “error while loading shared libraries”. What’s wrong?">It was linked dynamically, and a library it needs isn’t on this machine or in this container. Install the library, or link it statically.</Q>
 <Q q="Can a process go straight from waiting to running?">No. When what it was waiting for is done, it becomes ready. The scheduler then decides when it runs.</Q>
 <Q q="You see a zombie and run kill -9 on it. Nothing happens. Why?">It’s already dead. Only its exit status is left. The parent has to collect it, or the parent has to end so the zombie gets adopted and cleaned up.</Q>
 <Q q="Your container exits with code 137. What happened?">128 + 9, so it got SIGKILL. The usual reasons: it went over its memory limit, or it ignored SIGTERM and was killed when the time ran out.</Q>

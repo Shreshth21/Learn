@@ -1,0 +1,235 @@
+---
+n: 15
+title: Knowing what your service is doing
+short: Metrics, logs, traces, targets, alerts
+part: In production
+minutes: 35
+intro: How would you know that your service is broken? If the answer is “a customer calls”, this lesson is for you. It covers what to measure, how to follow one request through many services, and which alarms deserve to wake somebody up.
+sources:
+  - ['Google SRE book: monitoring', 'https://sre.google/sre-book/monitoring-distributed-systems/']
+  - ['Google SRE book: service level objectives', 'https://sre.google/sre-book/service-level-objectives/']
+  - ['Google SRE workbook: setting targets', 'https://sre.google/workbook/implementing-slos/']
+  - ['Google SRE workbook: alerting on them', 'https://sre.google/workbook/alerting-on-slos/']
+  - ['OpenTelemetry: traces', 'https://opentelemetry.io/docs/concepts/signals/traces/']
+  - ['OpenTelemetry: passing the trace on', 'https://opentelemetry.io/docs/concepts/context-propagation/']
+  - ['OpenTelemetry: sampling', 'https://opentelemetry.io/docs/concepts/sampling/']
+  - ['Prometheus: kinds of metrics', 'https://prometheus.io/docs/concepts/metric_types/']
+  - ['Prometheus: percentiles', 'https://prometheus.io/docs/practices/histograms/']
+  - ['Prometheus: names and labels', 'https://prometheus.io/docs/practices/naming/']
+  - ['Spring Boot: metrics', 'https://docs.spring.io/spring-boot/reference/actuator/metrics.html']
+  - ['Spring Boot: tracing', 'https://docs.spring.io/spring-boot/reference/actuator/tracing.html']
+  - ['Spring Boot: logging', 'https://docs.spring.io/spring-boot/reference/features/logging.html']
+---
+import BurnLab from '../../components/labs/BurnLab.astro'
+
+<Walk label="From an alarm to the cause in three steps" h={248}
+  nodes={{ you: [46, 128, 'You', 'laptop', 'you'], m: [186, 54, 'Metrics', 'table', 'srv'], t: [314, 128, 'Traces', 'split', 'dns'], l: [186, 200, 'Logs', 'file', 'lock'] }}
+  wires={['you-m', 'you-t', 'you-l']}
+  steps={[
+    { title: 'Metrics: something is wrong', text: 'A number goes over its limit, and your phone rings. 3% of all payments have been failing for ten minutes. You know that, but not why.', on: ['you', 'm'], wires: ['you-m'], tone: 'srv', say: [[96, 54, 'payments: 3% fail', 'srv']] },
+    { title: 'Traces: it’s over there', text: 'You open one of the failed payments and see its whole way. Shop, 12 ms. Payment, 5,000 ms. The time is lost in the payment service.', on: ['you', 't'], wires: ['you-t'], tone: 'dns', say: [[212, 88, 'payment: 5,000 ms', 'dns']] },
+    { title: 'Logs: this is why', text: 'With the id of that trace, you find what the payment service wrote during this one request. No free connection to its database.', on: ['you', 'l'], wires: ['you-l'], tone: 'lock', say: [[96, 214, 'pool is empty', 'lock']] },
+    { title: 'Now you can act', text: 'Yesterday’s release holds each connection too long. Roll it back. Ten minutes from the alarm to the fix, and no guessing.', on: ['you', 'm', 't', 'l'], tone: 'you', say: [[96, 54, 'back to normal', 'srv']] },
+  ]} />
+
+<BurnLab />
+
+## Three kinds of notes
+
+<Grid items={[
+  ['Metrics', 'srv', ['Numbers over time', 'Cheap, even with a lot of traffic', '“How many, how fast, how full?”']],
+  ['Traces', 'dns', ['One request’s way through all services', '“Where did the time go?”']],
+  ['Logs', 'lock', ['What happened, line by line', '“What exactly went wrong?”']],
+]} />
+
+Each one alone leaves you stuck. A chart shows that something is slow, but not for whom. A log has the answer, among a million other lines. What makes them strong is the **link**: a trace id that shows up in the logs as well.
+
+## Four numbers to start with
+
+If you can measure only four things about a service, Google’s engineers say, take these:
+
+<Hops items={[
+  ['Latency', 'How long do requests take? Count failed ones separately. A quick error makes the average look better.', 'dns'],
+  ['Traffic', 'How many requests per second?', 'you'],
+  ['Errors', 'How many of them fail? A 200 with the wrong content is also an error.', 'bad'],
+  ['Saturation', 'How full is it? Threads, connections, memory, disk. It warns you before the others do.', 'lock'],
+]} />
+
+### Counters, gauges, histograms
+
+| Kind | Does | Example |
+|---|---|---|
+| Counter | Only goes up | Requests so far. The chart shows how fast it grows |
+| Gauge | Goes up and down | Connections in use right now |
+| Histogram | Counts into boxes: up to 100 ms, up to 200 ms … | How long requests take |
+
+Why the boxes? Because of the **p99**, the time that 99 of 100 requests stay under. Say you have ten servers and each reports its own p99. You **can’t average them**. The result means nothing. Boxes can be added up over all servers, and then you work out one p99 from the total.
+
+### The label trap
+
+You can split a metric by labels, such as the path or the status. Each combination is stored as a series of its own:
+
+<Bars unit="series" rows={[
+  ['20 paths × 5 statuses', [['', 100, 'srv']]],
+  ['… × 50,000 users', [['5,000,000', 5000000, 'bad']]],
+]} cap="One label too many, and the monitoring needs more machines than your app." />
+
+So never use a user id, an order id or a full address as a label. Use `/orders/{id}` and not `/orders/981`. If you want to know about **one** user, that’s a job for logs and traces.
+
+## Following one request
+
+A page is slow, and five services took part. Which one was it? A **trace** shows it at a glance. Each piece of work is a **span**, with a start and an end:
+
+<Bars unit="ms" rows={[
+  ['GET /checkout', [['whole request', 940, 'you']]],
+  ['  shop: check basket', [['', 60, 'srv']]],
+  ['  payment: pay', [['the slow part', 820, 'dns']]],
+  ['  payment: wait for a connection', [['790 of them just waiting', 790, 'bad']]],
+]} cap="An example. The last line is the whole answer: the payment itself is quick, it only waits for its turn." />
+
+How do five services know that they belong to the same request? They pass on a header:
+
+<Parts parts={[
+  ['00', 'mid', 'Version.', ''],
+  ['-', null],
+  ['a0892f3577b34da6a3ce929d0e0e4736', 'dns', 'Trace id.', 'The same in every service. This is what you search for.'],
+  ['-', null],
+  ['f03067aa0ba902b7', 'you', 'Parent.', 'The piece of work that made this call.'],
+  ['-', null],
+  ['01', 'srv', 'Kept?', '01 means that this trace is being recorded.'],
+]} />
+
+It’s called `traceparent` and it’s a W3C standard, so different tools understand each other. **OpenTelemetry** gives you the code for all of it. Most libraries pass the header on by themselves. The chain usually breaks at a [queue](/dbms/messaging) or in a thread pool of your own, so look there first if traces end too early.
+
+### You can’t keep them all
+
+Traces are large, so usually only a share is kept. Spring Boot keeps **10%** if you don’t change it. There are two ways to choose:
+
+| | Decided | The catch |
+|---|---|---|
+| At the start (head) | By chance, on the first service | The one that failed is probably not among them |
+| At the end (tail) | When the whole trace is there, so “all errors, all slow ones” | Something must hold every trace until then |
+
+## Logs you can search
+
+Write logs for a program, not for a reader. One line, one event, and each value under its own name:
+
+<Term lines={[
+  ['bad', 'Payment failed for order 981 after 5000ms!!'],
+  '---',
+  ['srv', '{ "level": "ERROR",'],
+  ['srv', '  "message": "payment failed",'],
+  ['srv', '  "orderId": 981,  "ms": 5000,'],
+  ['srv', '  "error": "no free connection",'],
+  ['srv', '  "traceId": "a0892f3577b34da6…" }'],
+]} cap="With the second one you can ask: all failed payments over 3 seconds, since the release, by error." />
+
+In Spring Boot that’s one line, `logging.structured.format.console=ecs`. With tracing switched on, the trace id is included by itself.
+
+- **ERROR** means someone should look at it. If nobody ever does, it’s not an error.
+- Log an exception **once**, where you handle it. Not again in every layer.
+- **Never log** passwords, tokens, card numbers or whole request bodies. Logs are read by many people and kept for long.
+
+## How good is good enough?
+
+“It must always work” isn’t a target, because nobody reaches it. A useful target has a number, and it’s seen from the user’s side:
+
+> 99.9% of payments succeed within 1 second, measured over 30 days.
+
+That’s an **SLO**, a service level objective. What you measure for it is the SLI. If there’s a contract with money attached, it’s an SLA.
+
+What’s left up to 100% is your **error budget**. It sounds like bookkeeping, but it changes how people talk to each other:
+
+<Bars unit="minutes of outage in 30 days" rows={[
+  ['99%', [['7.2 hours', 432, 'srv']]],
+  ['99.9%', [['', 43.2, 'dns']]],
+  ['99.99%', [['', 4.3, 'bad']]],
+]} cap="Each extra nine leaves a tenth of the time. With 99.99%, no human is quick enough. The system must repair itself." />
+
+As long as there’s budget left, you may take risks and release. If it’s used up, you work on stability first. That ends the old fight between “new features” and “don’t touch anything”.
+
+## Alarms worth waking up for
+
+An alarm at night is expensive. If it rings too often, people stop believing it, and then it’s useless. Ask two things of each one:
+
+<Grid items={[
+  ['Does a user feel it?', 'you', ['“Payments fail”: yes', '“CPU at 90%”: perhaps nobody notices']],
+  ['Can I do something about it now?', 'lock', ['Yes: ring', 'No: a ticket for the morning', 'Never: delete it']],
+]} />
+
+So alert on the **symptom**. The cause belongs on the chart you look at afterwards.
+
+### Ringing at the right speed
+
+When should it ring? “More than 1% errors” rings for every hiccup. Better: ask how fast you’re using up the budget. That’s the **burn rate**. At 1, the budget lasts exactly for the 30 days.
+
+| Burn rate | Budget gone in | Google suggests |
+|---|---|---|
+| 14.4 | About 2 days | Ring, if it has been so for an hour. That’s 2% of the budget |
+| 6 | 5 days | Ring, if it has been so for 6 hours. That’s 5% |
+| 1 | 30 days | A ticket, after 3 days. That’s 10% |
+
+A big outage rings within minutes. A small leak that would ruin the month is noticed as well, but in working hours. Add a short window next to each long one, 5 minutes next to the hour. Then the alarm stops soon after the problem does.
+
+<Note>
+**Nothing arrives is also an alarm.** If your service is gone completely, it reports no errors at all, and the error chart looks perfect. So watch from outside too: a small check that makes a real purchase every minute.
+</Note>
+
+## In Spring Boot
+
+Add Actuator, the Prometheus registry and tracing, then:
+
+```
+management.endpoints.web.exposure.include=health,prometheus
+management.metrics.distribution.percentiles-histogram.http.server.requests=true
+management.tracing.sampling.probability=0.1
+logging.structured.format.console=ecs
+```
+
+Requests are counted from now on, without a line of code. Your business isn’t. So add the numbers only you can know:
+
+```java
+Counter failed = Counter.builder("payments.failed")
+    .tag("reason", "no_connection")      // a few fixed values, never an id
+    .register(registry);
+failed.increment();
+```
+
+“Orders per minute” is often the best chart of all. If it falls on a Tuesday afternoon, something is wrong, even if all the others are green.
+
+## See it yourself
+
+```
+# what does a Spring Boot app publish? (Actuator and Prometheus added)
+curl -s localhost:8080/actuator/prometheus | grep http_server_requests | head
+
+# send your own trace id, then look for it in the logs
+curl -H 'traceparent: 00-a0892f3577b34da6a3ce929d0e0e4736-f03067aa0ba902b7-01' \
+  localhost:8080/orders/1
+```
+
+In Prometheus, this is the p99 over all servers:
+
+```
+histogram_quantile(0.99,
+  sum by (le) (rate(http_server_requests_seconds_bucket[5m])))
+```
+
+## Say it in an interview
+
+<Say>
+“I start with four signals: latency, traffic, errors and saturation. Metrics tell me that something is wrong, traces show me where, and logs tell me why. They’re tied together by a trace id, which services pass on in the traceparent header.
+
+I use histograms for latency, because percentiles from different servers can’t be averaged. I keep ids out of metric labels, since every value creates a new series.
+
+For each service I set an SLO from the user’s point of view, such as 99.9% of payments within a second. The rest is the error budget. I alert on how fast that’s being used up, so a big outage rings at once and a slow leak becomes a ticket.”
+</Say>
+
+## Check yourself
+
+<Q q="Three servers report a p99 of 100, 100 and 700 ms. Is the overall p99 300 ms?">You can’t say. Percentiles can’t be averaged. Add up the histogram boxes of all three and work it out from the total.</Q>
+<Q q="Your monitoring suddenly needs ten times the memory after a release. What do you look for?">A new label with very many values, such as a user id or a full path. Each value makes a new series.</Q>
+<Q q="An alarm rings for high CPU every night. Users notice nothing. What do you do?">Take it off the phone. Alert on what users feel, and keep the CPU as a chart. If nobody needs it, delete it.</Q>
+<Q q="Your target is 99.9% over 30 days. How long may you be down?">About 43 minutes in total: 0.1% of 43,200 minutes.</Q>
+<Q q="A customer complains about one slow payment last night, but there’s no trace of it. Why?">Only a share of the traces is kept, by default 10% in Spring Boot. Keep all slow and failed ones, or find the request in the logs.</Q>
+<Q q="All charts are green, and the site is down. How can that be?">The service may be gone completely and report nothing. Or requests never reach it. Watch from the outside too, and set an alarm for missing data.</Q>

@@ -13,6 +13,7 @@ sources:
   - ['RFC 9110: HTTP', 'https://www.rfc-editor.org/rfc/rfc9110']
   - ['MDN: how browsers work', 'https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work']
 ---
+import VisitLab from '../../components/labs/VisitLab.astro'
 
 <Walk label="Opening a web page in five steps"
   nodes={{ you: [46, 112, 'You', 'laptop', 'you'], dns: [314, 45, 'DNS', 'book', 'dns'], srv: [314, 180, 'Server', 'server', 'srv'] }}
@@ -24,6 +25,8 @@ sources:
     { title: 'Ask for the page', text: 'Your browser sends the real request, and the server sends back HTML.', on: ['you', 'srv'], wires: ['you-srv'], tone: 'lock', say: [[205, 128, 'GET /projects', 'you'], [168, 204, '200 OK, here’s the HTML', 'srv']] },
     { title: 'Draw the page', text: 'The browser reads the HTML, fetches the styles, scripts and images it mentions, and paints the screen.', on: ['you'], say: [[46, 64, 'Drawing…', 'you']] },
   ]} />
+
+<VisitLab />
 
 Each of those five steps gets a closer look below, and most of them get a full lesson later. Colours mean the same thing in every lesson: <strong class="you">blue is you</strong>, <strong class="dns">amber is DNS</strong>, <strong class="srv">green is the server</strong> and <strong class="lock">purple is encryption</strong>.
 

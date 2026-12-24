@@ -1,0 +1,50 @@
+---
+/** Lab for os/races-and-locks: you're the scheduler. Rules in src/labs/race.ts. */
+import Lab from '../Lab.astro'
+import { ICONS } from '../../draw/icons'
+import { program } from '../../labs/race'
+const names = { lock: 'lock', read: 'read count', add: 'add 1', write: 'write count', unlock: 'unlock' }
+---
+<Lab name="race" lesson="os/races-and-locks" how="Two threads each add 1 to a count of 5, so it should end at 7. You’re the scheduler: pick who runs next, one step at a time. Make it end at 6."
+  first="Run a thread. It does one step, then stops and waits for you." cap="One processor core, so one thread runs at a time. Real threads usually run many steps before a switch. The bad orders come up rarely, which is why this bug slips through tests.">
+  <div slot="stage" class="rx">
+    {([0, 1] as const).map((w) => (
+      <div class={`th ${w ? 'b k-dns' : 'a k-you'}`} data-th={w}>
+        <svg class={`iso ${w ? 'dns' : 'you'}`} viewBox="-34 -34 68 60" aria-hidden="true" set:html={ICONS.thread} />
+        <b>Thread {'AB'[w]}</b>
+        <p class="own">Its copy <span data-own>–</span></p>
+        <ol>{program(true).map((op) => <li data-op={op} class:list={[{ lk: op === 'lock' || op === 'unlock' }]} hidden={op === 'lock' || op === 'unlock'}>{names[op]}</li>)}</ol>
+      </div>))}
+    <div class="mid">
+      <svg class="iso srv" viewBox="-34 -34 68 60" aria-hidden="true" set:html={ICONS.ram} />
+      <b>Memory</b>
+      <p class="count"><small>count</small><span data-count>5</span></p>
+      <p class="key" data-lk hidden><svg class="iso lock" viewBox="-34 -34 68 60" aria-hidden="true" set:html={ICONS.lock} /><span data-owner>Free</span></p>
+    </div>
+  </div>
+  <div class="keys runs"><button type="button" class="btn" data-run="0">Run A</button><button type="button" class="btn amber" data-run="1">Run B</button></div>
+  <div class="ran"><p>What ran, in order</p><ol data-ran></ol></div>
+  <div class="keys"><button type="button" class="btn quiet" data-reset disabled>Start over</button><span class="pair fix" role="group" aria-label="Lock"><button type="button" aria-pressed="true" data-locked="0">No lock</button><button type="button" aria-pressed="false" data-locked="1">Lock</button></span></div>
+</Lab>
+<style>
+  .rx { display: grid; grid-template-columns: 1fr 0.86fr 1fr; gap: 8px; padding: 14px 12px 18px; text-align: center; align-items: start; }
+  .rx svg { width: 74px; display: block; margin: 0 auto -4px; } b { display: block; font-size: 15.5px; color: var(--text); line-height: 1.3; }
+  .th { grid-row: 1; } .a { grid-column: 1; } .mid { grid-column: 2; grid-row: 1; } .b { grid-column: 3; }
+  .own { margin: 6px 0 10px; font-size: 14px; line-height: 1.2; color: var(--mute); display: flex; align-items: center; justify-content: center; gap: 7px; }
+  .own span { min-width: 30px; height: 29px; border-radius: 7px; background: var(--pit); font: 700 16px/29px var(--display); color: var(--mute); padding: 0 7px; } .own span:global(.full) { background: var(--c); color: var(--ink); box-shadow: 0 3px 0 var(--cd); }
+  .th ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  li { margin: 0; height: 36px; border-radius: 8px; background: var(--pit); font-size: 14.5px; line-height: 36px; color: var(--mute); transition: background-color 140ms, color 140ms, transform 140ms var(--out); } li[hidden] { display: none; }
+  li:global(.done) { background: none; color: var(--mute); text-decoration: line-through; } li:global(.next) { background: var(--c); color: var(--ink); font-weight: 650; box-shadow: 0 4px 0 var(--cd); transform: translateY(-2px); }
+  .th:global(.asleep) svg { opacity: 0.4; } .th:global(.asleep) .own { visibility: hidden; } li:global(.wait) { background: var(--lock-s); color: var(--lock-t); font-weight: 600; }
+  .count { margin: 6px 0 0; background: var(--srv); color: var(--ink); border-radius: 12px; box-shadow: 0 6px 0 #256c4b; padding: 9px 0 6px; } .count small { display: block; font-size: 14px; line-height: 1; font-weight: 600; } .count span { font: 700 46px/1.05 var(--display); display: block; } .count:global(.wrong) { background: var(--bad); box-shadow: 0 6px 0 #8f332d; }
+  .key { margin: 16px 0 0; font-size: 14.5px; font-weight: 600; line-height: 1.25; color: var(--lock-t); } .key svg { width: 58px; }
+  .runs { margin-bottom: 16px; } .runs .btn { font-size: 18px; }
+  .ran { margin-bottom: 16px; } .ran p { margin: 0 0 7px; font-size: 15px; line-height: 1.4; color: var(--mute); } .ran ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; min-height: 48px; }
+  .ran :global(li) { height: 48px; min-width: 44px; padding: 5px 7px 0; border-radius: 8px; background: var(--c); color: var(--ink); font: 700 16px/1.15 var(--display); text-align: center; margin: 0; } .ran :global(li small) { display: block; font: 600 13px/1.3 var(--body); }
+  :global(.hopper) { position: absolute; left: 0; top: 0; z-index: 2; min-width: 34px; height: 32px; border-radius: 8px; font: 700 18px/32px var(--display); color: var(--ink); text-align: center; pointer-events: none; }
+  @media (min-width: 700px) { .rx { padding: 20px 28px 26px; gap: 28px; } .rx svg { width: 104px; } .key svg { width: 70px; } b { font-size: 17px; } li { font-size: 16px; height: 40px; line-height: 40px; } .own { font-size: 15.5px; } .count span { font-size: 62px; } .ran :global(li) { min-width: 56px; } }
+</style>
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('race', () => import('../../labs/race.ui'))
+</script>

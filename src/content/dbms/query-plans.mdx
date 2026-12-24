@@ -11,6 +11,7 @@ sources:
   - ['PostgreSQL: the planner', 'https://www.postgresql.org/docs/current/planner-optimizer.html']
   - ['PostgreSQL: cost settings', 'https://www.postgresql.org/docs/current/runtime-config-query.html']
 ---
+import PlannerLab from '../../components/labs/PlannerLab.astro'
 
 <Walk label="The planner comparing two plans" h={260}
   nodes={{ q: [54, 120, 'Your SQL', 'chat', 'you'], p: [180, 120, 'Planner', 'brain', 'dns'], a: [306, 60, 'Plan A', 'table', 'mid'], b: [306, 180, 'Plan B', 'search', 'srv'] }}
@@ -33,6 +34,8 @@ This is a **cost-based optimizer**. It stands and falls with one thing: how well
   ['Plan', 'Try orders, methods and indexes, estimate the costs, and take the cheapest.', 'dns'],
   ['Execute', 'Run the plan. Rows flow from the bottom of the plan to the top.', 'srv'],
 ]} />
+
+<PlannerLab />
 
 ## Getting rows out of one table
 
@@ -125,7 +128,7 @@ There’s a classic blind spot. The planner assumes that columns have nothing to
 
 ## Making a query faster
 
-1. **Measure.** `EXPLAIN (ANALYZE, BUFFERS)`, with realistic data. A hundred test rows show nothing.
+1. **Measure.** `EXPLAIN (ANALYZE, BUFFERS)`, with realistic data. (Since PostgreSQL 18, ANALYZE shows the buffers by itself.) A hundred test rows show nothing.
 2. **Are the estimates off?** Run ANALYZE or add statistics.
 3. **Is an index missing?** Or is it there, but a function on the column blocks it?
 4. **Are you asking for too much?** Name the columns, add a LIMIT, filter early.

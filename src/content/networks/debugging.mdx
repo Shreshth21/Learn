@@ -4,17 +4,18 @@ title: Debugging a slow or broken site
 short: What to check, in which order, with which tool
 part: In production
 minutes: 30
-intro: “The site is down” is a favourite interview question and a terrible message to get at 2 am. The answer to both is to go step by step, in the order the request travels.
+intro: “The site is down” is a terrible message to get at 2 am. The way out is to go step by step, in the order the request travels.
 sources:
   - ['curl: timing values', 'https://curl.se/docs/manpage.html#-w']
   - ['curl: exit codes', 'https://curl.se/docs/manpage.html#EXIT']
-  - ['RFC 9110: 502, 503 and 504', 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6']
+  - ['RFC 9110: 502, 503 and 504', 'https://www.rfc-editor.org/rfc/rfc9110.html#section-15.6']
   - ['RFC 792: ICMP, used by ping', 'https://www.rfc-editor.org/rfc/rfc792']
   - ['Prometheus: overview', 'https://prometheus.io/docs/introduction/overview/']
   - ['OpenTelemetry: what it is', 'https://opentelemetry.io/docs/what-is-opentelemetry/']
   - ['Linux manual: traceroute', 'https://man7.org/linux/man-pages/man8/traceroute.8.html']
   - ['Linux manual: ss', 'https://man7.org/linux/man-pages/man8/ss.8.html']
 ---
+import OutageLab from '../../components/labs/OutageLab.astro'
 
 <Walk label="Checking a broken site step by step" h={196}
   nodes={{ you: [46, 110, 'You', 'laptop', 'you'], srv: [314, 110, 'Server', 'server', 'srv'] }}
@@ -166,6 +167,8 @@ Shows the real packets. It’s the last resort, when tools disagree. If you see 
   ['Fix', 'Roll back first. Then fix the pool, add a timeout, and add an alert on p99.', 'srv'],
 ]} />
 
+<OutageLab />
+
 **Stop the damage first, find the cause second.** If a release caused it, roll back, then investigate calmly.
 
 ## So you hear about it before users do
@@ -206,6 +209,6 @@ If the time is spent waiting for the first byte, it’s the server side, so I’
 
 ## You’ve finished
 
-You can now follow a request from the address bar to a database in a private subnet and back, and say what each piece does. Go back to lesson 1 and read the interview answer again. It should feel different this time.
+You can now follow a request from the address bar to a database in a private subnet and back, and say what each piece does. Go back to lesson 1 and read the recap at the end again. It should feel different this time.
 
 To keep it, revise with the Networks cards in your flashcards app. A few a day is enough.

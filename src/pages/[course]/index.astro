@@ -1,47 +1,74 @@
 ---
-import { getCollection } from 'astro:content'
+import { getCollection, render } from 'astro:content'
 import Home from '../../components/Home.astro'
+import Isle from '../../components/Isle.astro'
 import Search from '../../components/Search.astro'
 import { COURSE_IDS, COURSES } from '../../courses'
 import Base from '../../layouts/Base.astro'
+import { LABS } from '../../labs'
+import TagMark from '../../components/TagMark.astro'
+import { LABEL, sectionOf, type Tag } from '../../sections'
 export const getStaticPaths = () => COURSE_IDS.map((course) => ({ params: { course }, props: { course } }))
 const { course } = Astro.props, c = COURSES[course]
 const lessons = (await getCollection(course)).sort((a, b) => a.data.n - b.data.n)
 const parts = [...new Set(lessons.map((l) => l.data.part))]
+/** What most of a lesson is: one tag, if at least half its sections have it. */
+const mostly = Object.fromEntries(await Promise.all(lessons.map(async (l) => {
+  const tags = (await render(l)).headings.map((h) => sectionOf(`${course}/${l.id}`, h.slug)?.tag).filter((t): t is Tag => !!t), is = (t: Tag) => tags.filter((x) => x === t).length * 2 >= tags.length
+  return [l.id, !tags.length ? null : is('work') && !is('book') ? 'work' : is('book') && !is('work') ? 'book' : 'both'] as [string, Tag | null]
+})))
 ---
 <Base title={c.title} description={c.lede}>
+  <header class="bar"><Home /><button type="button" class="icbtn" data-search-open aria-label="Search the lessons"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></button></header>
   <main data-course={course}>
-    <Home />
-    <h1>{c.title}</h1>
-    <p class="in">{c.lede}</p>
-    <button class="searchbox" data-search-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>Search the lessons</span><kbd>/</kbd></button>
-    <a class="btn" data-continue href={`/${course}/${lessons[0]!.id}`}>Start lesson 1</a>
-    {parts.map((p) => <><h2>{p}</h2><ol>{lessons.filter((l) => l.data.part === p).map((l) => (
-      <li data-lesson={l.id}><i>{l.data.n}</i><a href={`/${course}/${l.id}`}><b>{l.data.title}</b><span>{l.data.short}</span></a></li>))}</ol></>)}
-    <p class="foot">Every lesson lists the official documents its facts were checked against. Last checked December 2026.</p>
+    <div class="head">
+      <div class="pic isle on seen"><Isle id={course} named /></div>
+      <div class="say">
+        <h1>{c.title}</h1>
+        <p class="in">{c.lede}</p>
+        <a class="btn" data-continue href={`/${course}/${lessons[0]!.id}`}>Start lesson 1</a>
+      </div>
+    </div>
+    {parts.map((p) => (
+      <section><h2>{p}</h2><ol>{lessons.filter((l) => l.data.part === p).map((l) => (
+        <li data-lesson={l.id}><a href={`/${course}/${l.id}`}>
+          <i>{l.data.n}</i>
+          <span class="l"><b class="disp">{l.data.title}</b><span>{l.data.short}</span></span>
+          <span class="m">{LABS[`${course}/${l.id}`] && <em>Lab</em>}{mostly[l.id] && <span class="k"><TagMark tag={mostly[l.id]!} />{LABEL[mostly[l.id]!]}</span>}<span class="w">{l.data.minutes} min</span></span>
+        </a></li>))}</ol></section>))}
+    <p class="foot">Real world: you run into it on the job. Theory: it explains why things behave the way they do. The label says what most of a lesson is. Inside, every section has its own. Every lesson lists the official documents its facts were checked against. Last checked December 2026.</p>
   </main>
   <Search course={course} />
 </Base>
 <style>
-  main { max-width: 700px; margin: 0 auto; padding: 8px 20px 60px; } h1 { margin-top: 8px; }
-  .in { font-size: 19px; line-height: 1.5; margin: 12px 0 22px; }
-  .searchbox { margin: 0 0 16px; }
-  h2 { font-size: 18px; margin: 36px 0 6px; }
-  ol { list-style: none; margin: 0; padding: 0; }
-  li { display: grid; grid-template-columns: 34px 1fr; gap: 14px; position: relative; margin: 0; }
-  i { font-style: normal; width: 34px; height: 34px; margin-top: 11px; border-radius: 34px; background: var(--raise); display: grid; place-items: center; font-size: 15px; font-weight: 650; color: var(--text); z-index: 1; }
-  li:not(:last-child)::after { content: ''; position: absolute; left: 16px; top: 45px; bottom: -11px; width: 2px; background: var(--line); }
-  li.done i { background: var(--srv); color: var(--bg); } li.now i { background: var(--you); color: var(--bg); }
-  li a { color: inherit; text-decoration: none; padding: 13px 0; }
-  li a b { display: block; color: var(--text); font-weight: 650; line-height: 1.35; } li a:hover b { color: var(--you); }
-  li a span { font-size: 15px; line-height: 1.4; color: var(--mute); display: block; }
-  .foot { font-size: 15px; line-height: 1.5; color: var(--mute); margin: 36px 0 0; }
+  .bar { display: flex; justify-content: space-between; align-items: center; max-width: 1120px; margin: 0 auto; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 0 20px; }
+  main { max-width: 1120px; margin: 0 auto; padding: 0 20px 72px; }
+  .pic { max-width: 330px; margin: 6px auto 14px; } h1 { font-size: 38px; }
+  .in { font-size: 18.5px; line-height: 1.5; margin: 14px 0 22px; max-width: 54ch; }
+  section { margin-top: 48px; } h2 { font-size: 24px; margin: 0 0 8px; }
+  ol { list-style: none; margin: 0; padding: 0; } li { margin: 0; }
+  li a { display: grid; grid-template-columns: 38px 1fr; gap: 6px 16px; padding: 15px 14px 16px; margin: 0 -14px; border-radius: 14px; color: inherit; text-decoration: none; }
+  i { font-style: normal; width: 36px; height: 34px; border-radius: 9px; background: #43464c; box-shadow: 0 4px 0 #26282c; display: grid; place-items: center; font: 700 16px/1 var(--display); color: var(--text); }
+  li.done i { background: var(--you); box-shadow: 0 4px 0 var(--you-d); color: var(--ink); } li.now a { background: var(--raise); }
+  .l b { display: block; font-size: 20px; line-height: 1.2; } .l > span { display: block; font-size: 16.5px; line-height: 1.45; margin-top: 3px; }
+  .m { grid-column: 2; display: flex; align-items: center; gap: 14px; color: var(--mute); font-size: 15px; line-height: 1.4; white-space: nowrap; } .m em { order: 3; text-decoration: none; font-weight: 600; } .k { display: inline-flex; align-items: center; gap: 7px; }
+  .foot { font-size: 15.5px; line-height: 1.5; color: var(--mute); margin: 44px 0 0; max-width: 64ch; }
+  @media (hover: hover) and (pointer: fine) { li a:hover { background: var(--surface); } li.now a:hover { background: #35383d; } }
+  @media (min-width: 860px) {
+    .bar { padding: 16px 32px 0 40px; } main { padding: 0 40px 96px; }
+    .head { display: grid; grid-template-columns: 1fr 1.05fr; gap: 40px; align-items: center; min-height: 400px; } .pic { order: 2; max-width: 520px; width: 100%; margin: 0; } h1 { font-size: 58px; } .in { font-size: 20px; }
+    section { display: grid; grid-template-columns: 230px 1fr; gap: 0 32px; margin-top: 56px; } h2 { font-size: 27px; padding-top: 16px; position: sticky; top: 10px; align-self: start; }
+    li a { grid-template-columns: 38px 1fr auto; } .m { grid-column: 3; display: grid; grid-template-columns: 42px 116px 60px; gap: 0; align-self: start; padding-top: 3px; } .m em { order: 0; grid-column: 1; } .k { grid-column: 2; } .w { grid-column: 3; text-align: right; }
+  }
 </style>
+<style is:global>@import '../../styles/alive.css';</style>
 <script>
   import { readDone } from '../../progress'
-  const done = readDone(document.querySelector<HTMLElement>('main')!.dataset.course!), rows = [...document.querySelectorAll<HTMLElement>('[data-lesson]')]
-  rows.forEach((r) => { if (done.has(r.dataset.lesson!)) { r.classList.add('done'); r.querySelector('i')!.textContent = '✓' } })
+  const course = document.querySelector<HTMLElement>('main')!.dataset.course!, done = readDone(course), rows = [...document.querySelectorAll<HTMLElement>('[data-lesson]')]
+  rows.forEach((r) => { if (done.has(r.dataset.lesson!)) { r.classList.add('done'); r.querySelector('a')!.setAttribute('aria-label', `Done. ${r.querySelector('b')!.textContent}`) } })
+  document.querySelectorAll<SVGElement>('[data-stud]').forEach((s) => s.classList.toggle('done', done.has(s.dataset.stud!.split('/')[1]!)))
   const now = rows.find((r) => !done.has(r.dataset.lesson!)), btn = document.querySelector<HTMLAnchorElement>('[data-continue]')!
-  if (done.size && now) { now.classList.add('now'); btn.textContent = `Continue with lesson ${now.querySelector('i')!.textContent}`; btn.href = now.querySelector('a')!.href }
+  if (now) now.classList.add('now')
+  if (done.size && now) { btn.textContent = `Continue with lesson ${now.querySelector('i')!.textContent}`; btn.href = now.querySelector('a')!.href }
   if (done.size && !now) btn.textContent = 'Read it again'
 </script>

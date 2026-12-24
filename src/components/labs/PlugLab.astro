@@ -1,0 +1,12 @@
+---
+/** Lab for os/files-and-io. Rules in src/labs/plug.ts, picture in src/labs/plug.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/plug.ui'
+---
+<Play name="plug" lesson="os/files-and-io" ui={ui}
+  how="Follow the file down to the disk. You can pull the plug at any moment."
+  cap="The disk is simple here: what it confirms is stored. Left alone, the kernel writes its copy by itself a little later." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('plug', () => import('../../labs/plug.ui'))
+</script>

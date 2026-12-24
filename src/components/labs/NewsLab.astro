@@ -1,0 +1,12 @@
+---
+/** Lab for networks/realtime-grpc. Rules in src/labs/news.ts, picture in src/labs/news.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/news.ui'
+---
+<Play name="news" lesson="networks/realtime-grpc" ui={ui}
+  how="One browser wants to know when something happens. Set how it finds out."
+  cap="News comes at even gaps here, and travel time is left out. A long poll is held for up to 60 seconds. If the open line breaks, the browser connects again." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('news', () => import('../../labs/news.ui'))
+</script>

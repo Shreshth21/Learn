@@ -1,0 +1,32 @@
+---
+/** Lab for dbms/indexes: a B+ tree that really splits. Rules in src/labs/btree.ts, positions in src/labs/btree.ui.ts. */
+import Lab from '../Lab.astro'
+import { first, leaves } from '../../labs/btree'
+const t = first()
+---
+<Lab name="tree" lesson="dbms/indexes" how="Drag the number and watch the tree find its place. Add numbers until a new level appears."
+  first="Looking for 42. The root’s signposts lead to one page, and there it is. 2 pages read." cap="Three entries per page, so it fits here. A real page holds hundreds, so the tree stays only a few levels deep even with millions of rows. Deleting isn’t shown.">
+  <div slot="stage" class="tx" data-tree>
+    <svg data-links aria-hidden="true"></svg>
+    <noscript><p>Signposts: {t.root.keys.join(', ')}. Leaves: {leaves(t.root).map((l) => l.keys.join(' ')).join(' | ')}.</p></noscript>
+  </div>
+  <div class="pick"><label for="tree-n" class="vh">Number to look for</label><output for="tree-n" data-n>42</output><input id="tree-n" type="range" min="1" max="99" value="42" data-num /></div>
+  <div class="keys"><button type="button" class="btn" data-add>Add 42</button><button type="button" class="btn quiet" data-rand>Add a random one</button><button type="button" class="btn quiet fix" data-reset>Start over</button></div>
+  <dl><div><dt>Pages read with the index</dt><dd data-with>2</dd></div><div><dt>Without it, every page</dt><dd data-without>3</dd></div><div><dt>Levels</dt><dd data-levels>2</dd></div></dl>
+</Lab>
+<style>
+  .tx { height: 214px; transition: height 320ms var(--inout); }
+  .tx svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } .tx :global(path) { fill: none; stroke: #4b4e55; stroke-width: 2.5; } .tx :global(path.on) { stroke: var(--you); stroke-width: 4; } .tx :global(path.chain) { stroke-dasharray: 2 5; stroke-width: 2; }
+  .tx :global(.pg) { position: absolute; left: 0; top: 0; width: var(--pw); height: 32px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: 9px; background: #3a3d42; box-shadow: 0 5px 0 #232529; }
+  .tx :global(.pg b) { border-radius: 6px; font: 700 15px/26px var(--display); text-align: center; color: var(--ink); background: var(--srv); } .tx :global(.pg.in b) { background: var(--lock); }
+  .tx :global(.pg s) { border-radius: 6px; background: #26282c; }
+  .tx :global(.pg.on) { background: var(--you); box-shadow: 0 5px 0 var(--you-d); } .tx :global(.pg b.hit) { background: #fff; } .tx :global(.pg.full:not(.on)) { background: #55585f; }
+  .tx :global(.pg.new) { animation: pop 420ms var(--out); } @keyframes -global-pop { from { opacity: 0; } }
+  .pick { display: grid; grid-template-columns: 58px 1fr; gap: 16px; align-items: center; margin-bottom: 14px; } output { height: 44px; border-radius: 10px; background: var(--you); box-shadow: 0 4px 0 var(--you-d); color: var(--ink); font: 700 25px/44px var(--display); text-align: center; }
+  dl { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px 16px; margin: 20px 0 6px; } dl div { display: flex; flex-direction: column; justify-content: space-between; } dt { font-size: 14.5px; line-height: 1.3; color: var(--mute); } dd { margin: 2px 0 0; font: 700 30px/1.15 var(--display); color: var(--text); }
+  @media (prefers-reduced-motion: reduce) { .tx { transition: none; } .tx :global(.pg.new) { animation: none; } }
+</style>
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('tree', () => import('../../labs/btree.ui'))
+</script>

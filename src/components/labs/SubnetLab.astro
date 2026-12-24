@@ -1,0 +1,12 @@
+---
+/** Lab for networks/ip-addresses. Rules in src/labs/subnet.ts, picture in src/labs/subnet.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/subnet.ui'
+---
+<Play name="subnet" lesson="networks/ip-addresses" ui={ui}
+  how="Two devices, 192.168.1.130 and 192.168.1.190. A longer prefix cuts the network in half, and in half again."
+  cap="Only the last number is shown, because the first three are the same. A real network also gives up its first and last address." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('subnet', () => import('../../labs/subnet.ui'))
+</script>

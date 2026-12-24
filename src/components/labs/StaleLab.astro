@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/caching. Rules in src/labs/stale.ts, picture in src/labs/stale.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/stale.ui'
+---
+<Play name="stale" lesson="dbms/caching" ui={ui}
+  how="A reader and a writer at the same time. Each message is one step, and you choose who goes next."
+  cap="One reader and one writer, no TTL. On a busy site, thousands of these run at once, so even a rare order comes up." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('stale', () => import('../../labs/stale.ui'))
+</script>

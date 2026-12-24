@@ -11,6 +11,7 @@ sources:
   - ['pgvector: hybrid search and filtering', 'https://github.com/pgvector/pgvector']
   - ['OWASP Top 10 for LLM applications 2026', 'https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/']
 ---
+import ChunksLab from '../../components/labs/ChunksLab.astro'
 
 <Walk label="A question answered with RAG" h={260}
   nodes={{ you: [52, 60, 'You', 'chat', 'you'], app: [180, 60, 'App', 'app', 'you'], m: [308, 60, 'Model', 'brain', 'srv'], db: [180, 180, 'Documents', 'db', 'lock'] }}
@@ -22,6 +23,8 @@ sources:
     { title: 'It puts them into the prompt', text: '“Answer using only these passages.” Then the passages, then your question.', on: ['app', 'm'], wires: ['app-m'], tone: 'you', say: [[244, 18, 'passages + question', 'you']] },
     { title: 'The model answers, with a source', text: '“Up to 10 days [Leave policy, p. 4].” You can check it yourself.', on: ['you', 'app', 'm'], wires: ['app-m', 'you-app'], tone: 'srv', say: [[180, 130, 'Up to 10 days [p. 4]', 'srv']] },
   ]} />
+
+<ChunksLab />
 
 **RAG** is short for **retrieval-augmented generation**: retrieve (find), augment (add to the prompt), generate (answer). It’s an open-book exam.
 

@@ -1,0 +1,12 @@
+---
+/** Lab for ai/how-llms-work. Rules in src/labs/guess.ts, picture in src/labs/guess.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/guess.ui'
+---
+<Play name="guess" lesson="ai/how-llms-work" ui={ui}
+  how="A tiny model that has read four true sentences. It only counted which word came next. You pick the words."
+  cap="A real model has read billions of sentences and looks back over thousands of words. The idea is the same: a chance for every next word." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('guess', () => import('../../labs/guess.ui'))
+</script>

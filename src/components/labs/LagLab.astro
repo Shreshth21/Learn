@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/scaling. Rules in src/labs/lag.ts, picture in src/labs/lag.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/lag.ui'
+---
+<Play name="lag" lesson="dbms/scaling" ui={ui}
+  how="One server takes all the writes. A copy follows a moment later, and your page is read from the copy."
+  cap="Here the copy only arrives when you say so. In real life it’s usually a few milliseconds, and seconds when there’s a lot to do." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('lag', () => import('../../labs/lag.ui'))
+</script>

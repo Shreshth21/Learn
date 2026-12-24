@@ -1,0 +1,12 @@
+---
+/** Lab for networks/front-of-server. Rules in src/labs/drain.ts, picture in src/labs/drain.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/drain.ui'
+---
+<Play name="drain" lesson="networks/front-of-server" ui={ui}
+  how="Three servers behind a load balancer. B has to go. The balancer asks each server every two seconds whether it’s fine."
+  cap="Real health checks are often further apart, so the wait is longer. In Kubernetes, the “not ready” is a readiness probe." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('drain', () => import('../../labs/drain.ui'))
+</script>

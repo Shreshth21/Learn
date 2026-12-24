@@ -1,0 +1,1842 @@
+{
+  "networks/cloud": {
+    "sections": {
+      "the-building-blocks": {
+        "tag": "work",
+        "why": "You meet these words in every cloud setup."
+      },
+      "what-makes-a-subnet-public": {
+        "tag": "both",
+        "why": "Your new server can’t be reached, and the route table says why."
+      },
+      "two-firewalls": {
+        "tag": "both",
+        "why": "Everything times out because one rule is missing."
+      },
+      "point-at-groups-not-addresses": {
+        "tag": "work",
+        "why": "You write this rule when you connect an app to its database."
+      },
+      "connecting-networks": {
+        "tag": "book",
+        "why": "Why two private networks can’t simply talk, and what each way of joining them costs you."
+      },
+      "privatelink": {
+        "tag": "both",
+        "why": "You need one service from a partner, without opening your whole network to them."
+      },
+      "vpns-and-tunnels": {
+        "tag": "work",
+        "why": "The office can’t reach the private database."
+      },
+      "giving-some-traffic-priority": {
+        "tag": "book",
+        "why": "What a full link does to your calls, and why marking them only helps on your own network."
+      },
+      "networking-in-kubernetes": {
+        "tag": "both",
+        "why": "Your service calls another by name and gets no answer."
+      },
+      "service-types": {
+        "tag": "both",
+        "why": "You pick one in the settings of every service."
+      },
+      "getting-http-traffic-in": {
+        "tag": "work",
+        "why": "You add a path here when a new API goes live."
+      },
+      "who-may-talk-to-whom": {
+        "tag": "work",
+        "why": "A call works in test and is blocked in production."
+      },
+      "service-mesh": {
+        "tag": "book",
+        "why": "Where retries, encryption and metrics go once they leave your code."
+      },
+      "zero-trust": {
+        "tag": "book",
+        "why": "Explains why being inside the network stopped meaning “trusted”."
+      }
+    }
+  },
+  "networks/debugging": {
+    "sections": {
+      "first-ask-three-questions": {
+        "tag": "work",
+        "why": "The first two minutes of every incident."
+      },
+      "read-the-error-message": {
+        "tag": "work",
+        "why": "Tells you which team to call before you open a tool."
+      },
+      "find-the-slow-part-with-curl": {
+        "tag": "work",
+        "why": "Proves whether it’s the network or your app."
+      },
+      "two-ideas-that-sort-out-most-slowness": {
+        "tag": "both",
+        "why": "p99 is on every dashboard. This says what it hides and what it shows."
+      },
+      "the-tools": {
+        "tag": "work",
+        "why": "Keep this open when something can’t be reached."
+      },
+      "ping": {
+        "tag": "work",
+        "why": "A quick first check, once you know it can mislead."
+      },
+      "traceroute": {
+        "tag": "book",
+        "why": "Shows the path a packet takes, and why a silent hop isn’t a broken one."
+      },
+      "dig": {
+        "tag": "work",
+        "why": "You added a DNS record and it doesn’t seem to work."
+      },
+      "nc-and-ss": {
+        "tag": "work",
+        "why": "Is the port open, and is anything listening?"
+      },
+      "openssl": {
+        "tag": "work",
+        "why": "Which certificate is the server really sending?"
+      },
+      "tcpdump": {
+        "tag": "work",
+        "why": "Two teams blame each other’s network. This ends the argument."
+      },
+      "a-worked-example": {
+        "tag": "both",
+        "why": "One slow request, followed from the first number to the cause."
+      },
+      "so-you-hear-about-it-before-users-do": {
+        "tag": "both",
+        "why": "You set up these alerts for anything you own."
+      },
+      "youve-finished": {
+        "tag": "book",
+        "why": "Ties the lessons back to the picture you started with."
+      }
+    }
+  },
+  "networks/dns": {
+    "sections": {
+      "names-are-read-from-the-right": {
+        "tag": "book",
+        "why": "Shows why no single server has to know every name."
+      },
+      "whos-who": {
+        "tag": "book",
+        "why": "Tells you which server you’re really talking to when an answer looks wrong."
+      },
+      "the-records": {
+        "tag": "work",
+        "why": "You add these when a new subdomain or email goes live."
+      },
+      "the-cname-rule": {
+        "tag": "work",
+        "why": "Pointing your bare domain at a host fails with a CNAME."
+      },
+      "caching-and-the-ttl": {
+        "tag": "both",
+        "why": "You moved a site and some people still see the old one."
+      },
+      "how-the-messages-travel": {
+        "tag": "book",
+        "why": "Explains why some DNS answers fail only when they’re large."
+      },
+      "dns-as-a-tool": {
+        "tag": "both",
+        "why": "Failover between regions and service names in Kubernetes use this."
+      }
+    }
+  },
+  "networks/front-of-server": {
+    "sections": {
+      "forward-and-reverse-proxies": {
+        "tag": "both",
+        "why": "Nginx sits in front of your app. This says on whose side it is."
+      },
+      "load-balancers": {
+        "tag": "both",
+        "why": "Every service you deploy sits behind one."
+      },
+      "layer-4-or-layer-7": {
+        "tag": "both",
+        "why": "You choose one when you set up a balancer."
+      },
+      "how-it-chooses": {
+        "tag": "both",
+        "why": "One server gets all the slow requests while others idle."
+      },
+      "health-checks": {
+        "tag": "work",
+        "why": "One slow database makes every server look dead."
+      },
+      "sticky-sessions": {
+        "tag": "both",
+        "why": "People get logged out each time you release."
+      },
+      "what-if-the-balancer-itself-fails": {
+        "tag": "book",
+        "why": "The balancer is one machine too. This is how it stops being a weak point."
+      },
+      "who-is-the-user": {
+        "tag": "work",
+        "why": "Your limiter blocks the load balancer and not the abuser."
+      },
+      "api-gateways": {
+        "tag": "both",
+        "why": "Login checks and limits move here once you have many services."
+      },
+      "cdns": {
+        "tag": "both",
+        "why": "Images load slowly for people far from your server."
+      },
+      "caching-inside-your-system": {
+        "tag": "both",
+        "why": "The first thing you add when the database struggles."
+      },
+      "semantic-caching-for-ai": {
+        "tag": "book",
+        "why": "Shows what goes wrong when “nearly the same question” counts as the same."
+      },
+      "rate-limiting": {
+        "tag": "both",
+        "why": "One script floods your API. Also a favourite design question."
+      }
+    }
+  },
+  "networks/http-versions": {
+    "sections": {
+      "http11": {
+        "tag": "book",
+        "why": "Explains why browsers open several connections, and what HTTP/2 set out to fix."
+      },
+      "http2": {
+        "tag": "both",
+        "why": "gRPC and most load balancers run on it."
+      },
+      "http3-and-quic": {
+        "tag": "book",
+        "why": "Shows why one lost packet can hold up files that have nothing to do with it."
+      },
+      "waiting-before-the-first-request": {
+        "tag": "book",
+        "why": "Explains why the first request is always the slow one, more so from far away."
+      },
+      "how-does-the-browser-know": {
+        "tag": "book",
+        "why": "Why the first visit uses HTTP/2 and the next one HTTP/3."
+      },
+      "side-by-side": {
+        "tag": "book",
+        "why": "All three next to each other, so you can see what each one fixed."
+      },
+      "keep-alive-timeouts-and-pools": {
+        "tag": "work",
+        "why": "Rare, random 502s under load usually start here."
+      }
+    }
+  },
+  "networks/http": {
+    "sections": {
+      "a-request-and-a-response": {
+        "tag": "work",
+        "why": "You read these lines in curl and in logs every day."
+      },
+      "methods-what-you-want-to-do": {
+        "tag": "both",
+        "why": "Decides whether a call that timed out is safe to repeat."
+      },
+      "status-codes-how-it-went": {
+        "tag": "both",
+        "why": "You choose one for every endpoint you write."
+      },
+      "pairs-people-confuse": {
+        "tag": "both",
+        "why": "401 or 403? 502 or 504? You pick or debug these weekly."
+      },
+      "headers-worth-knowing": {
+        "tag": "work",
+        "why": "A missing Content-Type is behind many failed calls."
+      },
+      "cookies": {
+        "tag": "both",
+        "why": "Login works on your laptop and fails live over one setting."
+      },
+      "caching-the-fastest-request-is-none": {
+        "tag": "both",
+        "why": "The release is out, but people still get the old script."
+      },
+      "cors-why-the-browser-blocks-your-call": {
+        "tag": "both",
+        "why": "The frontend team says your API is blocked."
+      }
+    }
+  },
+  "networks/https-tls": {
+    "sections": {
+      "three-promises": {
+        "tag": "book",
+        "why": "Three different things can go wrong with a connection. TLS answers each on its own."
+      },
+      "two-kinds-of-encryption": {
+        "tag": "book",
+        "why": "Explains why the handshake is slow and everything after it is fast."
+      },
+      "agreeing-on-a-secret-in-public": {
+        "tag": "book",
+        "why": "How two strangers get a shared secret while everyone listens. The heart of TLS."
+      },
+      "certificates-proving-who-you-are": {
+        "tag": "both",
+        "why": "Your service refuses a partner’s certificate, and you must say why."
+      },
+      "certificates-dont-last-long-any-more": {
+        "tag": "work",
+        "why": "A forgotten renewal takes the site down overnight."
+      },
+      "tls-12-and-13": {
+        "tag": "book",
+        "why": "Why you set a minimum version, and where the saved round trip comes from."
+      },
+      "what-can-others-still-see": {
+        "tag": "book",
+        "why": "HTTPS hides less than people think. This is the exact line."
+      },
+      "in-real-systems": {
+        "tag": "both",
+        "why": "You decide where TLS ends and whether services use mTLS."
+      },
+      "errors-youll-meet": {
+        "tag": "work",
+        "why": "It opens in Chrome and fails in Java. You’ll see this."
+      }
+    }
+  },
+  "networks/ip-addresses": {
+    "sections": {
+      "an-ip-address": {
+        "tag": "book",
+        "why": "Once you see 32 bits, the slash in 10.0.0.0/16 stops being magic."
+      },
+      "public-and-private": {
+        "tag": "work",
+        "why": "Two networks with the same range can’t be joined later."
+      },
+      "special-ones-worth-knowing": {
+        "tag": "work",
+        "why": "Your container runs fine, but nothing outside can reach it."
+      },
+      "how-did-your-laptop-get-its-address": {
+        "tag": "book",
+        "why": "Explains the odd 169.254 address you see when DHCP is down."
+      },
+      "subnets-splitting-a-network": {
+        "tag": "work",
+        "why": "You read 10.0.0.0/16 in every cloud setup and firewall rule."
+      },
+      "how-many-addresses": {
+        "tag": "work",
+        "why": "New pods won’t start because the subnet has run out."
+      },
+      "worked-example": {
+        "tag": "book",
+        "why": "Do the cut by hand once, and subnets stay understood."
+      },
+      "getting-from-here-to-there": {
+        "tag": "work",
+        "why": "The VPN reaches one server but not another. Check the routes."
+      },
+      "who-fills-in-the-route-table": {
+        "tag": "book",
+        "why": "How routers find a way round a broken link without anyone typing."
+      },
+      "one-all-some-or-nearest": {
+        "tag": "book",
+        "why": "Anycast is how 8.8.8.8 is near you wherever you are."
+      },
+      "vlans-separate-networks-on-the-same-cables": {
+        "tag": "book",
+        "why": "How one cable can carry networks that never see each other."
+      },
+      "ports-which-program": {
+        "tag": "work",
+        "why": "“Port already in use” is part of every developer’s week."
+      },
+      "why-one-port-can-serve-thousands-of-people": {
+        "tag": "both",
+        "why": "Popular follow-up question, and why a busy caller runs out of ports."
+      },
+      "nat-again": {
+        "tag": "both",
+        "why": "A partner wants to know which IP address your servers will call from."
+      }
+    }
+  },
+  "networks/realtime-grpc": {
+    "sections": {
+      "server-sent-events-sse": {
+        "tag": "work",
+        "why": "You stream an AI answer or a progress bar."
+      },
+      "websocket": {
+        "tag": "both",
+        "why": "Chat and live updates, on the job and in design rounds."
+      },
+      "which-one": {
+        "tag": "both",
+        "why": "“Polling, SSE or WebSocket?” comes up in many design rounds."
+      },
+      "and-video": {
+        "tag": "book",
+        "why": "Why live video is seconds late, and what that delay buys."
+      },
+      "grpc-calling-another-service": {
+        "tag": "both",
+        "why": "Many companies use it between their own services."
+      },
+      "why-its-compact": {
+        "tag": "work",
+        "why": "Reusing a field number breaks old clients after a release."
+      },
+      "four-shapes-of-call": {
+        "tag": "book",
+        "why": "Shows what a stream gives you that a plain call can’t."
+      },
+      "things-that-surprise-people": {
+        "tag": "work",
+        "why": "After moving to gRPC, one server gets all the traffic."
+      }
+    }
+  },
+  "networks/tcp-udp": {
+    "sections": {
+      "opening-the-three-way-handshake": {
+        "tag": "both",
+        "why": "One round trip before any data. That’s why connections get reused."
+      },
+      "sending-numbers-acks-and-retries": {
+        "tag": "book",
+        "why": "Explains how a lost packet turns into a pause you can measure."
+      },
+      "when-packets-are-too-big": {
+        "tag": "work",
+        "why": "You’ll hit this the first time a VPN hangs on big replies."
+      },
+      "its-a-stream-not-messages": {
+        "tag": "book",
+        "why": "Why a read can return half a message, in any code that touches a socket."
+      },
+      "not-too-fast-two-brakes": {
+        "tag": "book",
+        "why": "Why a big download starts slowly and one slow reader can stall the sender."
+      },
+      "closing": {
+        "tag": "both",
+        "why": "TIME_WAIT piles up when your calls don’t reuse connections."
+      },
+      "refused-or-timed-out": {
+        "tag": "work",
+        "why": "Tells you “app down” or “firewall” within seconds."
+      },
+      "udp": {
+        "tag": "book",
+        "why": "What you get when you give up order and retries, and who wants that."
+      },
+      "side-by-side": {
+        "tag": "book",
+        "why": "Each difference on one line, once you know the reasons."
+      }
+    }
+  },
+  "networks/type-a-url": {
+    "sections": {
+      "first-what-is-a-network": {
+        "tag": "book",
+        "why": "The few words every other lesson leans on."
+      },
+      "read-the-url": {
+        "tag": "work",
+        "why": "A wrong port or a stray # breaks links and API calls."
+      },
+      "1-find-the-address": {
+        "tag": "both",
+        "why": "The first thing that can fail, and it fails before your server hears a word."
+      },
+      "2-open-a-connection": {
+        "tag": "both",
+        "why": "Why every new connection costs time before any work starts."
+      },
+      "3-make-it-private": {
+        "tag": "both",
+        "why": "An expired certificate breaks exactly this step."
+      },
+      "4-ask-for-the-page": {
+        "tag": "work",
+        "why": "You read these exact lines in curl and browser tools."
+      },
+      "5-draw-the-page": {
+        "tag": "book",
+        "why": "Why a fast server can still feel slow: the page needs more than one file."
+      },
+      "where-the-time-goes": {
+        "tag": "work",
+        "why": "Someone far away says your fast API is slow."
+      },
+      "whats-really-inside-a-packet": {
+        "tag": "book",
+        "why": "Where “layer 4” and “layer 7” come from, and what each part can see."
+      }
+    }
+  },
+  "os/deadlocks": {
+    "sections": {
+      "the-four-conditions": {
+        "tag": "book",
+        "why": "Each condition is something you can break. That’s where the fixes come from."
+      },
+      "preventing-it": {
+        "tag": "both",
+        "why": "Two transfers block each other at the busiest hour."
+      },
+      "always-lock-in-the-same-order": {
+        "tag": "work",
+        "why": "The one deadlock fix you’ll really write."
+      },
+      "give-up-if-you-cant-get-everything": {
+        "tag": "both",
+        "why": "Requests hang for ever because no one set a limit."
+      },
+      "use-fewer-locks": {
+        "tag": "work",
+        "why": "Often the best comment you can leave in a review."
+      },
+      "avoiding-detecting-ignoring": {
+        "tag": "book",
+        "why": "Why databases detect deadlocks and your code has to prevent them."
+      },
+      "its-relatives": {
+        "tag": "book",
+        "why": "A stuck system isn’t always a deadlock. These look the same from outside."
+      },
+      "you-can-deadlock-without-locks": {
+        "tag": "work",
+        "why": "Each request needs two connections, and the pool runs dry."
+      }
+    }
+  },
+  "os/debugging": {
+    "sections": {
+      "the-first-minute": {
+        "tag": "work",
+        "why": "What to type first on a slow server."
+      },
+      "reading-vmstat": {
+        "tag": "work",
+        "why": "One line tells you: CPU, memory or disk."
+      },
+      "what-the-pattern-tells-you": {
+        "tag": "both",
+        "why": "Turns numbers into a next step, and into a strong answer."
+      },
+      "inside-a-java-process": {
+        "tag": "work",
+        "why": "Requests hang, the CPU is bored, and you need to see why."
+      },
+      "a-handy-extra-pressure": {
+        "tag": "work",
+        "why": "Shows a starving pod before it falls over."
+      },
+      "before-you-fix-anything": {
+        "tag": "both",
+        "why": "Stops you from restarting away the evidence at 2 am."
+      }
+    }
+  },
+  "os/files-and-io": {
+    "sections": {
+      "file-descriptors": {
+        "tag": "work",
+        "why": "“Too many open files” stops your service from answering."
+      },
+      "what-a-file-is": {
+        "tag": "both",
+        "why": "You deleted a huge log, and the disk is still full."
+      },
+      "waiting-for-many-things": {
+        "tag": "both",
+        "why": "One blocking call freezes everybody on a Node or Netty server."
+      }
+    }
+  },
+  "os/ipc-and-containers": {
+    "sections": {
+      "how-processes-talk": {
+        "tag": "book",
+        "why": "The menu behind every tool you use, from a pipe to a queue."
+      },
+      "a-pipe-up-close": {
+        "tag": "work",
+        "why": "You chain grep and wc whenever you search logs."
+      },
+      "containers-up-close": {
+        "tag": "both",
+        "why": "What a container really is, under the word."
+      },
+      "namespaces-what-it-sees": {
+        "tag": "book",
+        "why": "Explains why a container thinks it’s alone on the machine."
+      },
+      "cgroups-what-it-uses": {
+        "tag": "work",
+        "why": "Killed pods and odd slowdowns come from these limits."
+      },
+      "layers-whats-in-the-image": {
+        "tag": "work",
+        "why": "Uploaded files vanish when the container is replaced."
+      },
+      "container-or-virtual-machine": {
+        "tag": "book",
+        "why": "Tells you what a container does and doesn’t protect you from."
+      },
+      "two-things-to-get-right": {
+        "tag": "work",
+        "why": "Your app never hears the stop signal and gets killed."
+      }
+    }
+  },
+  "os/memory": {
+    "sections": {
+      "pages": {
+        "tag": "book",
+        "why": "How two programs can use the same address and never meet."
+      },
+      "the-tlb": {
+        "tag": "book",
+        "why": "What keeps address translation from making every memory access several times slower."
+      },
+      "page-faults": {
+        "tag": "book",
+        "why": "Explains the slow first minute after a start, and memory you “have” but don’t use."
+      },
+      "when-memory-runs-low": {
+        "tag": "both",
+        "why": "Your container is killed though the machine has room."
+      },
+      "stack-and-heap": {
+        "tag": "both",
+        "why": "StackOverflowError or OutOfMemoryError: which one, and why?"
+      },
+      "fragmentation": {
+        "tag": "book",
+        "why": "Memory can be free and still not usable. This is why."
+      },
+      "reading-the-numbers": {
+        "tag": "work",
+        "why": "Someone panics because “free” memory is almost zero."
+      }
+    }
+  },
+  "os/processes": {
+    "sections": {
+      "from-code-to-a-running-program": {
+        "tag": "both",
+        "why": "A program works on your laptop and won’t start in the container."
+      },
+      "what-a-process-has": {
+        "tag": "book",
+        "why": "Shows what crosses over to a child process, and what a thread shares."
+      },
+      "the-states": {
+        "tag": "book",
+        "why": "What the letters in ps and top mean when something hangs."
+      },
+      "why-fork-is-cheap": {
+        "tag": "both",
+        "why": "Redis suddenly uses more memory while it saves a snapshot."
+      },
+      "endings": {
+        "tag": "book",
+        "why": "Why a finished process can still be in the list."
+      },
+      "signals": {
+        "tag": "work",
+        "why": "Exit code 137, and releases that cut off live requests."
+      }
+    }
+  },
+  "os/races-and-locks": {
+    "sections": {
+      "fix-1-a-lock": {
+        "tag": "both",
+        "why": "Two requests change the same object in memory."
+      },
+      "fix-2-atomic-operations": {
+        "tag": "both",
+        "why": "Counters and flags in any busy service."
+      },
+      "fix-3-dont-share": {
+        "tag": "work",
+        "why": "The cheapest fix in a code review: make it immutable."
+      },
+      "more-tools": {
+        "tag": "both",
+        "why": "A semaphore keeps you from flooding a weak service."
+      },
+      "the-classic-producer-and-consumer": {
+        "tag": "both",
+        "why": "Every work queue is this, with a full side and an empty side."
+      },
+      "seeing-each-others-changes": {
+        "tag": "both",
+        "why": "A stop flag that one thread sets and another never notices."
+      }
+    }
+  },
+  "os/scheduling": {
+    "sections": {
+      "what-good-means": {
+        "tag": "book",
+        "why": "You can’t have quick answers and full use of the CPU at once. This names the trade."
+      },
+      "the-classic-methods": {
+        "tag": "book",
+        "why": "Shows how one long job makes everyone behind it wait."
+      },
+      "what-linux-does": {
+        "tag": "book",
+        "why": "Explains how your threads share a core, and what nice really changes."
+      },
+      "load-average": {
+        "tag": "work",
+        "why": "Load is 40 and the CPU is idle. Now what?"
+      }
+    }
+  },
+  "os/threads": {
+    "sections": {
+      "whats-shared-what-isnt": {
+        "tag": "both",
+        "why": "The root of most thread bugs, and a standard first question."
+      },
+      "concurrency-is-not-parallelism": {
+        "tag": "book",
+        "why": "Tells you when more threads help and when only more cores do."
+      },
+      "the-context-switch": {
+        "tag": "book",
+        "why": "The hidden cost that makes a thousand busy threads slower than ten."
+      },
+      "how-many-threads": {
+        "tag": "both",
+        "why": "You set this number in every Spring Boot service."
+      },
+      "virtual-threads": {
+        "tag": "both",
+        "why": "One setting turns them on in Spring Boot. Should you?"
+      }
+    }
+  },
+  "os/what-an-os-does": {
+    "sections": {
+      "two-modes": {
+        "tag": "book",
+        "why": "Why a crash in your app doesn’t take the machine down with it."
+      },
+      "a-system-call-step-by-step": {
+        "tag": "both",
+        "why": "Why reading a file byte by byte is painfully slow."
+      },
+      "being-interrupted": {
+        "tag": "book",
+        "why": "How a waiting program gets woken without anyone checking in a loop."
+      }
+    }
+  },
+  "dbms/choosing-a-database": {
+    "sections": {
+      "the-families": {
+        "tag": "both",
+        "why": "Each family is good at one shape of question. Start from yours."
+      },
+      "the-same-order-in-two-ways": {
+        "tag": "both",
+        "why": "Three tables or one JSON document? You’ll have this debate."
+      },
+      "myths": {
+        "tag": "book",
+        "why": "Half-true claims, and what’s really behind them."
+      },
+      "two-engines-b-tree-and-lsm-tree": {
+        "tag": "book",
+        "why": "Explains why some databases love writes and others love reads."
+      },
+      "several-databases-or-just-one": {
+        "tag": "work",
+        "why": "A colleague wants to add a third database. Should you?"
+      },
+      "practice-argue-for-it": {
+        "tag": "book",
+        "why": "Turns what you know into a decision you can defend."
+      },
+      "a-complete-answer": {
+        "tag": "book",
+        "why": "One choice, thought through from the numbers to the risks."
+      }
+    }
+  },
+  "dbms/indexes": {
+    "sections": {
+      "does-it-matter-a-measurement": {
+        "tag": "work",
+        "why": "A page that took seconds becomes instant."
+      },
+      "why-its-so-flat": {
+        "tag": "book",
+        "why": "Why a table can grow a thousand times and a lookup gets one step longer."
+      },
+      "b-tree-or-b-tree": {
+        "tag": "book",
+        "why": "Why the data sits at the bottom, and why that makes ranges cheap."
+      },
+      "several-columns-order-matters": {
+        "tag": "both",
+        "why": "You have an index and it still isn’t used. Often this."
+      },
+      "index-only": {
+        "tag": "both",
+        "why": "Makes your busiest query several times cheaper."
+      },
+      "when-an-index-isnt-used": {
+        "tag": "both",
+        "why": "A function around the column makes a query crawl."
+      },
+      "every-index-has-a-price": {
+        "tag": "work",
+        "why": "Saving gets slow after someone adds a sixth index."
+      },
+      "other-kinds": {
+        "tag": "both",
+        "why": "Searching inside JSON or text needs another kind."
+      }
+    }
+  },
+  "dbms/isolation": {
+    "sections": {
+      "the-things-that-go-wrong": {
+        "tag": "both",
+        "why": "Names for the bugs that only appear with two users."
+      },
+      "dirty-read": {
+        "tag": "book",
+        "why": "The simplest failure, and the first promise every level builds on."
+      },
+      "non-repeatable-read": {
+        "tag": "book",
+        "why": "Two reads in one report disagree. This is why."
+      },
+      "phantom-read": {
+        "tag": "book",
+        "why": "New rows can slip in between two checks. Locking rows doesn’t stop that."
+      },
+      "lost-update": {
+        "tag": "both",
+        "why": "Two people edit one record, and one change vanishes."
+      },
+      "write-skew": {
+        "tag": "both",
+        "why": "Two fine changes break a rule together. A senior favourite."
+      },
+      "the-four-levels": {
+        "tag": "book",
+        "why": "What each level promises, and which failures it leaves to you."
+      },
+      "what-each-feels-like": {
+        "tag": "both",
+        "why": "Error 40001 appears, and your code has to try again."
+      },
+      "what-to-do-in-practice": {
+        "tag": "both",
+        "why": "How you really avoid selling the last item twice."
+      },
+      "a-bit-of-theory-conflict-serializability": {
+        "tag": "book",
+        "why": "What “as if one after the other” means exactly."
+      },
+      "more-theory-what-if-the-first-one-fails": {
+        "tag": "book",
+        "why": "What happens to everyone who already read a value that gets taken back."
+      }
+    }
+  },
+  "dbms/locks-and-mvcc": {
+    "sections": {
+      "locks": {
+        "tag": "both",
+        "why": "Your update hangs because someone else holds the row."
+      },
+      "how-much-gets-locked": {
+        "tag": "book",
+        "why": "Why an insert can wait in MySQL for a row that isn’t there."
+      },
+      "two-phase-locking": {
+        "tag": "book",
+        "why": "Why locks are kept until the commit and not dropped early."
+      },
+      "deadlocks": {
+        "tag": "both",
+        "why": "“Deadlock detected” shows up in the logs on a busy day."
+      },
+      "mvcc-in-postgresql-up-close": {
+        "tag": "both",
+        "why": "Explains why reads don’t wait, and why old transactions hurt."
+      },
+      "vacuum-and-bloat": {
+        "tag": "work",
+        "why": "A small table takes up gigabytes and keeps getting slower."
+      }
+    }
+  },
+  "dbms/normalization": {
+    "sections": {
+      "one-idea-first-what-determines-what": {
+        "tag": "book",
+        "why": "The one question behind every normal form. Get this and the rest follows."
+      },
+      "finding-the-keys": {
+        "tag": "book",
+        "why": "Every normal form is about keys. This is how you find them without guessing."
+      },
+      "the-messy-table": {
+        "tag": "book",
+        "why": "See the damage first: three ways one repeated fact goes wrong."
+      },
+      "first-normal-form-one-value-per-field": {
+        "tag": "both",
+        "why": "A comma-separated column you’ll regret within a month."
+      },
+      "second-normal-form-the-whole-key": {
+        "tag": "book",
+        "why": "What goes wrong when a fact belongs to half of the key."
+      },
+      "third-normal-form-nothing-but-the-key": {
+        "tag": "both",
+        "why": "The customer’s city is copied into every order."
+      },
+      "boyce-codd-normal-form-the-strict-version": {
+        "tag": "book",
+        "why": "The last odd case, where a table looks fine and still repeats itself."
+      },
+      "splitting-without-losing-anything": {
+        "tag": "book",
+        "why": "Splitting a table can invent rows. This shows how to split safely."
+      },
+      "when-to-break-the-rules": {
+        "tag": "both",
+        "why": "You add a counter column because the page is too slow."
+      }
+    }
+  },
+  "dbms/query-plans": {
+    "sections": {
+      "the-steps-of-a-query": {
+        "tag": "book",
+        "why": "Where a query spends time before it reads a single row."
+      },
+      "getting-rows-out-of-one-table": {
+        "tag": "work",
+        "why": "You need these names to read any plan."
+      },
+      "three-ways-to-join": {
+        "tag": "both",
+        "why": "A standard senior question, and the core of many plans."
+      },
+      "nested-loop": {
+        "tag": "both",
+        "why": "Fast for ten rows, a disaster for a million."
+      },
+      "hash-join": {
+        "tag": "both",
+        "why": "What big joins use, and a common “explain it” question."
+      },
+      "merge-join": {
+        "tag": "book",
+        "why": "Why sorted input changes which join is the cheapest."
+      },
+      "which-one-wins": {
+        "tag": "book",
+        "why": "Lets you guess the plan before you read it."
+      },
+      "reading-explain": {
+        "tag": "work",
+        "why": "The first thing to run when a query is slow."
+      },
+      "when-the-guess-is-wrong": {
+        "tag": "work",
+        "why": "A query turns slow overnight after a big import."
+      },
+      "making-a-query-faster": {
+        "tag": "both",
+        "why": "Your checklist for slow lists, N+1 and page 5,000."
+      }
+    }
+  },
+  "dbms/recovery": {
+    "sections": {
+      "a-crash-for-real": {
+        "tag": "book",
+        "why": "See what “committed” is worth when the process dies."
+      },
+      "checkpoints": {
+        "tag": "book",
+        "why": "Explains the regular bump in disk writes, and how long a restart takes."
+      },
+      "undo-and-redo": {
+        "tag": "book",
+        "why": "Why a database can write pages early or late and still be right."
+      },
+      "aries": {
+        "tag": "book",
+        "why": "How a database puts itself back together, step by step."
+      },
+      "the-log-wont-save-you-from-everything": {
+        "tag": "both",
+        "why": "Someone runs DELETE without WHERE on a Friday evening."
+      },
+      "trading-safety-for-speed": {
+        "tag": "work",
+        "why": "One setting speeds up test runs, and could ruin real data."
+      }
+    }
+  },
+  "dbms/scaling": {
+    "sections": {
+      "before-you-add-machines": {
+        "tag": "both",
+        "why": "Saves months of work, and opens a design round well."
+      },
+      "replication-the-same-data-several-times": {
+        "tag": "both",
+        "why": "Reads are too many, so you add a copy."
+      },
+      "wait-for-the-copy-or-not": {
+        "tag": "both",
+        "why": "How many orders may vanish if the main database dies?"
+      },
+      "against-the-old-name": {
+        "tag": "work",
+        "why": "Someone saves their profile and still sees the old one."
+      },
+      "whos-in-charge": {
+        "tag": "both",
+        "why": "Your app loses its database for a moment during a failover."
+      },
+      "majorities-r--w--n": {
+        "tag": "book",
+        "why": "The small sum that decides whether a read can miss the last write."
+      },
+      "partitioning-cutting-a-table-into-pieces": {
+        "tag": "work",
+        "why": "Deleting last year’s events takes all night."
+      },
+      "sharding-pieces-on-different-servers": {
+        "tag": "book",
+        "why": "What you gain and what you give up when no server has all the data."
+      },
+      "transactions-across-servers": {
+        "tag": "both",
+        "why": "The order is saved, but the payment failed somewhere else."
+      },
+      "cap": {
+        "tag": "book",
+        "why": "What a database has to choose when the network between its parts breaks."
+      }
+    }
+  },
+  "dbms/storage": {
+    "sections": {
+      "inside-a-page": {
+        "tag": "book",
+        "why": "Makes sense of dead rows, page splits and why an update moves a row."
+      },
+      "the-buffer-pool": {
+        "tag": "both",
+        "why": "Why the second run of a query is so much faster."
+      },
+      "two-ways-to-store-a-table": {
+        "tag": "both",
+        "why": "Why a long primary key hurts in MySQL."
+      },
+      "rows-or-columns": {
+        "tag": "both",
+        "why": "Why reports move to BigQuery and leave your main database."
+      }
+    }
+  },
+  "dbms/tables-and-keys": {
+    "sections": {
+      "the-words": {
+        "tag": "book",
+        "why": "The theory’s names for things you know, so the docs read easily."
+      },
+      "from-sketch-to-tables": {
+        "tag": "both",
+        "why": "Every new feature starts with this."
+      },
+      "all-those-keys": {
+        "tag": "book",
+        "why": "Sorts out which columns could identify a row, before you pick one."
+      },
+      "natural-or-surrogate": {
+        "tag": "both",
+        "why": "Number or UUID? You decide for every new table."
+      },
+      "rules-that-cant-be-bypassed": {
+        "tag": "both",
+        "why": "Two sign-ups at once create the same email twice."
+      },
+      "null-the-troublemaker": {
+        "tag": "both",
+        "why": "A report loses rows because of one empty value."
+      },
+      "a-little-relational-algebra": {
+        "tag": "book",
+        "why": "The few operations every query is turned into. Plans read like this."
+      }
+    }
+  },
+  "dbms/transactions": {
+    "sections": {
+      "acid": {
+        "tag": "both",
+        "why": "Four separate promises. Your payment code leans on each of them."
+      },
+      "what-happens-when-a-step-fails": {
+        "tag": "work",
+        "why": "“Current transaction is aborted” fills your logs."
+      },
+      "the-life-of-a-transaction": {
+        "tag": "book",
+        "why": "Shows the exact moment a change becomes safe."
+      },
+      "keep-them-short": {
+        "tag": "work",
+        "why": "One payment call inside a transaction freezes the checkout."
+      },
+      "in-spring": {
+        "tag": "both",
+        "why": "@Transactional silently does nothing. Everyone hits this once."
+      }
+    }
+  },
+  "dbms/what-a-dbms-does": {
+    "sections": {
+      "why-not-just-files": {
+        "tag": "book",
+        "why": "Everything a database does for you, seen by leaving it out."
+      },
+      "say-what-not-how": {
+        "tag": "book",
+        "why": "Why the same query can get faster without you touching it."
+      },
+      "the-parts-inside": {
+        "tag": "book",
+        "why": "The map for this course. Every later lesson zooms in on one part."
+      },
+      "three-views-of-the-same-data": {
+        "tag": "book",
+        "why": "Why you can add an index or a column without breaking the apps."
+      },
+      "transactions-or-analysis": {
+        "tag": "both",
+        "why": "Someone runs a giant report on the live database."
+      }
+    }
+  },
+  "ai/ai-in-production": {
+    "sections": {
+      "what-does-it-cost": {
+        "tag": "work",
+        "why": "Someone asks what the feature costs per user."
+      },
+      "how-fast-is-it": {
+        "tag": "both",
+        "why": "People leave before the first word appears."
+      },
+      "it-will-fail": {
+        "tag": "both",
+        "why": "The provider is down, and your page must still work."
+      },
+      "what-to-record": {
+        "tag": "work",
+        "why": "A customer complains, and you need that exact request."
+      },
+      "in-java-and-spring": {
+        "tag": "work",
+        "why": "The code you’d write in a Spring service."
+      },
+      "a-design-question-a-support-bot": {
+        "tag": "book",
+        "why": "All the parts in one design, with the reason for each."
+      }
+    }
+  },
+  "ai/embeddings": {
+    "sections": {
+      "what-an-embedding-is": {
+        "tag": "both",
+        "why": "The base of every search-by-meaning feature."
+      },
+      "how-close-is-close": {
+        "tag": "book",
+        "why": "Shows why length doesn’t matter and direction does."
+      },
+      "finding-the-closest-among-millions": {
+        "tag": "book",
+        "why": "Why vector search is fast, and why it may miss the best match."
+      },
+      "where-to-keep-them": {
+        "tag": "work",
+        "why": "Add a vector database, or use the PostgreSQL you have?"
+      },
+      "keywords-arent-dead": {
+        "tag": "both",
+        "why": "People search an error code and get the wrong one."
+      },
+      "beyond-search": {
+        "tag": "work",
+        "why": "You spot duplicate support tickets without training anything."
+      }
+    }
+  },
+  "ai/fine-tuning": {
+    "sections": {
+      "what-fine-tuning-is": {
+        "tag": "book",
+        "why": "What training changes in a model, and what it can’t give it."
+      },
+      "why-its-bad-at-facts": {
+        "tag": "both",
+        "why": "Someone suggests training a model on your documents."
+      },
+      "when-it-does-pay-off": {
+        "tag": "book",
+        "why": "The few signs that a better prompt won’t get you there."
+      },
+      "training-only-a-little-lora": {
+        "tag": "book",
+        "why": "How a small add-on can change the behaviour of a huge model."
+      },
+      "making-models-smaller": {
+        "tag": "book",
+        "why": "Why a model that needs 14 GB can fit in 4, and what that costs."
+      },
+      "quantisation": {
+        "tag": "work",
+        "why": "You want to run a model on your own laptop."
+      },
+      "distillation": {
+        "tag": "book",
+        "why": "How a small model learns from a large one."
+      },
+      "hosted-or-your-own": {
+        "tag": "both",
+        "why": "The legal team wants to know where customer data goes."
+      }
+    }
+  },
+  "ai/how-llms-work": {
+    "sections": {
+      "why-guessing-is-enough": {
+        "tag": "book",
+        "why": "Explains how “guess the next word” turns into useful answers."
+      },
+      "where-the-knowledge-comes-from": {
+        "tag": "book",
+        "why": "Why it knows a lot, stops at a date, and tries to please you."
+      },
+      "three-things-that-follow-from-this": {
+        "tag": "both",
+        "why": "Explains most surprises in your first AI feature."
+      },
+      "it-doesnt-look-things-up": {
+        "tag": "work",
+        "why": "It calls a method that doesn’t exist, and your build breaks."
+      },
+      "it-stops-at-a-date": {
+        "tag": "work",
+        "why": "It suggests a library version from two years ago."
+      },
+      "it-doesnt-remember-you": {
+        "tag": "work",
+        "why": "Your chatbot forgets everything unless you send it again."
+      },
+      "is-it-thinking": {
+        "tag": "book",
+        "why": "Helps you trust it in the right places and not in others."
+      },
+      "ai-machine-learning-llm-whats-what": {
+        "tag": "book",
+        "why": "Which word contains which, so people stop talking past each other."
+      }
+    }
+  },
+  "ai/inside-the-transformer": {
+    "sections": {
+      "step-1-words-become-points": {
+        "tag": "book",
+        "why": "How text becomes something you can calculate with."
+      },
+      "step-2-attention-many-times-over": {
+        "tag": "book",
+        "why": "How a word finds the other words it depends on."
+      },
+      "step-3-think-it-over": {
+        "tag": "book",
+        "why": "What each word does with what it has just collected from the others."
+      },
+      "step-4-repeat-then-guess": {
+        "tag": "book",
+        "why": "How the pieces stack into one answer, a token at a time."
+      },
+      "why-it-beat-what-came-before": {
+        "tag": "book",
+        "why": "Why reading everything at once beat reading in order."
+      },
+      "the-price-everyone-looks-at-everyone": {
+        "tag": "book",
+        "why": "Explains why long prompts are slow and cost memory."
+      },
+      "the-kv-cache": {
+        "tag": "both",
+        "why": "Put the fixed text first, and your bill drops."
+      }
+    }
+  },
+  "ai/prompting": {
+    "sections": {
+      "who-says-what": {
+        "tag": "work",
+        "why": "You write a system prompt for every AI feature."
+      },
+      "what-makes-a-prompt-good": {
+        "tag": "work",
+        "why": "The gap between a nice demo and something usable."
+      },
+      "examples": {
+        "tag": "work",
+        "why": "The format keeps changing until you show two samples."
+      },
+      "letting-it-work-step-by-step": {
+        "tag": "book",
+        "why": "Why writing out steps helps a model that only guesses the next word."
+      },
+      "marking-whats-what": {
+        "tag": "work",
+        "why": "A customer’s text gets mixed up with your instructions."
+      },
+      "structured-output": {
+        "tag": "both",
+        "why": "Your code has to parse the answer every single time."
+      },
+      "treat-prompts-like-code": {
+        "tag": "work",
+        "why": "Someone edits a prompt, and quality drops unnoticed."
+      }
+    }
+  },
+  "ai/quality-and-safety": {
+    "sections": {
+      "prompt-injection": {
+        "tag": "both",
+        "why": "An email tells your assistant to leak your data."
+      },
+      "treat-the-output-as-untrusted": {
+        "tag": "work",
+        "why": "The model’s answer lands in your page as HTML."
+      },
+      "more-risks-worth-a-name": {
+        "tag": "work",
+        "why": "One user runs up a huge bill overnight."
+      },
+      "hallucinations": {
+        "tag": "both",
+        "why": "The bot promises a refund rule that doesn’t exist."
+      },
+      "evals-tests-for-ai": {
+        "tag": "both",
+        "why": "You changed a prompt. Is it better or worse?"
+      },
+      "people-first": {
+        "tag": "work",
+        "why": "A customer asks whether they’re talking to a person."
+      }
+    }
+  },
+  "ai/rag": {
+    "sections": {
+      "part-1-getting-the-documents-ready": {
+        "tag": "work",
+        "why": "Messy PDFs eat most of the time in a real project."
+      },
+      "cutting-into-chunks": {
+        "tag": "both",
+        "why": "It finds half the rule and misses the exception below."
+      },
+      "part-2-answering-a-question": {
+        "tag": "both",
+        "why": "The path from question to answer, with every place it can go wrong."
+      },
+      "when-the-answer-is-wrong": {
+        "tag": "work",
+        "why": "The bot is wrong, and you have to find out where."
+      },
+      "two-dangers": {
+        "tag": "both",
+        "why": "An intern’s question about salaries, and it answers."
+      }
+    }
+  },
+  "ai/tokens-and-sampling": {
+    "sections": {
+      "tokens": {
+        "tag": "work",
+        "why": "Every bill and every limit is counted in tokens."
+      },
+      "the-context-window": {
+        "tag": "both",
+        "why": "A long chat or file suddenly fails or gets cut."
+      },
+      "bigger-isnt-always-better": {
+        "tag": "work",
+        "why": "You paste in the entire manual and the answers get worse."
+      },
+      "choosing-the-next-token": {
+        "tag": "both",
+        "why": "Why the same prompt gives a different answer, and which dial changes that."
+      }
+    }
+  },
+  "ai/tools-and-agents": {
+    "sections": {
+      "describing-a-tool": {
+        "tag": "work",
+        "why": "The model keeps calling the wrong function."
+      },
+      "from-tool-call-to-agent": {
+        "tag": "both",
+        "why": "“What is an agent?”, and the loop you’d write."
+      },
+      "do-you-need-an-agent": {
+        "tag": "both",
+        "why": "Your manager wants an agent. One call would do."
+      },
+      "keeping-an-agent-in-check": {
+        "tag": "both",
+        "why": "It runs in circles all night and you get the bill."
+      },
+      "memory": {
+        "tag": "work",
+        "why": "Long tasks go wrong once the window is full."
+      },
+      "several-agents": {
+        "tag": "book",
+        "why": "What you gain by splitting the work, and what it costs in tokens and trouble."
+      },
+      "mcp": {
+        "tag": "both",
+        "why": "You connect your own tools to an assistant or editor."
+      }
+    }
+  },
+  "dbms/sql-queries": {
+    "sections": {
+      "the-order-it-really-runs-in": {
+        "tag": "both",
+        "why": "Why WHERE can’t see an alias you just wrote."
+      },
+      "joins-which-rows-survive": {
+        "tag": "work",
+        "why": "A customer without orders vanishes from your report."
+      },
+      "a-condition-in-the-wrong-place": {
+        "tag": "both",
+        "why": "A LEFT JOIN that quietly turns into an inner one."
+      },
+      "when-a-join-counts-things-twice": {
+        "tag": "both",
+        "why": "The total is too high, and there’s no error."
+      },
+      "grouping": {
+        "tag": "work",
+        "why": "Every report and dashboard is built from this."
+      },
+      "null-in-counts-and-sums": {
+        "tag": "both",
+        "why": "A count that’s too low, or a sum that comes back empty."
+      },
+      "questions-inside-questions": {
+        "tag": "work",
+        "why": "Asking for customers without a single order."
+      },
+      "is-there-one-exists": {
+        "tag": "both",
+        "why": "NOT IN returns nothing at all, because of one empty value."
+      },
+      "giving-a-step-a-name-with": {
+        "tag": "work",
+        "why": "A long query your colleagues can still read."
+      },
+      "window-functions": {
+        "tag": "both",
+        "why": "Rank, compare and add up without losing the rows."
+      },
+      "the-latest-order-of-each-customer": {
+        "tag": "both",
+        "why": "The query almost every app needs sooner or later."
+      },
+      "a-running-total-and-the-row-before": {
+        "tag": "work",
+        "why": "Balances, growth and gaps between two rows."
+      },
+      "small-mistakes-with-large-effects": {
+        "tag": "work",
+        "why": "A report that misses the last day of the month."
+      },
+      "from-java": {
+        "tag": "work",
+        "why": "Safe parameters, and lists of values, from your code."
+      }
+    }
+  },
+  "os/jvm-memory": {
+    "sections": {
+      "where-a-java-process-keeps-things": {
+        "tag": "both",
+        "why": "Why a process takes far more than its heap."
+      },
+      "what-makes-something-garbage": {
+        "tag": "both",
+        "why": "The collector sees what you can reach, not what you need."
+      },
+      "young-and-old": {
+        "tag": "book",
+        "why": "Why making many small objects is cheap and keeping them isn’t."
+      },
+      "reading-a-line-of-the-log": {
+        "tag": "work",
+        "why": "The first place to look when an app stands still now and then."
+      },
+      "what-a-leak-looks-like": {
+        "tag": "both",
+        "why": "Memory climbs for days, and then the app dies."
+      },
+      "the-usual-suspects": {
+        "tag": "work",
+        "why": "A cache without a limit is the first thing to look for."
+      },
+      "finding-it": {
+        "tag": "work",
+        "why": "It’s 3 a.m., and you need to know what fills the heap."
+      },
+      "two-very-different-deaths": {
+        "tag": "both",
+        "why": "Exit code 137 and an empty log."
+      },
+      "which-collector": {
+        "tag": "both",
+        "why": "Long pauses, or a small container on the wrong collector."
+      }
+    }
+  },
+  "networks/api-design": {
+    "sections": {
+      "names-and-shapes": {
+        "tag": "work",
+        "why": "Large ids that change by one on their way to the browser."
+      },
+      "errors-a-program-can-use": {
+        "tag": "work",
+        "why": "A caller who can tell “try again” from “fix your request”."
+      },
+      "long-lists-page-by-page": {
+        "tag": "both",
+        "why": "The same order on two pages, and page 5,000 that never loads."
+      },
+      "safe-retries-in-detail": {
+        "tag": "both",
+        "why": "A customer was charged twice after a timeout."
+      },
+      "two-people-edit-the-same-order": {
+        "tag": "both",
+        "why": "One person’s change disappears without an error."
+      },
+      "work-that-takes-a-while": {
+        "tag": "work",
+        "why": "A report that always ends in a 504."
+      },
+      "changing-it-later": {
+        "tag": "work",
+        "why": "You rename a field, and an old phone app stops working."
+      },
+      "rest-grpc-or-graphql": {
+        "tag": "work",
+        "why": "The first question when a new service is planned."
+      }
+    }
+  },
+  "networks/auth": {
+    "sections": {
+      "two-questions": {
+        "tag": "both",
+        "why": "401 or 403, and why your framework can only do half."
+      },
+      "keeping-passwords": {
+        "tag": "both",
+        "why": "Your user table leaks. This decides how bad it is."
+      },
+      "after-the-login-session-or-token": {
+        "tag": "both",
+        "why": "The first decision in any login system."
+      },
+      "the-catch-with-tokens": {
+        "tag": "both",
+        "why": "A blocked user who can still use the API."
+      },
+      "checking-a-token-properly": {
+        "tag": "both",
+        "why": "A token from another app opens your API."
+      },
+      "where-the-browser-keeps-it": {
+        "tag": "work",
+        "why": "One injected script takes everybody’s login."
+      },
+      "oauth-and-openid-connect": {
+        "tag": "both",
+        "why": "What really happens behind “Log in with Google”."
+      },
+      "may-you-do-this": {
+        "tag": "work",
+        "why": "Hiding the admin button doesn’t protect anything."
+      },
+      "the-hole-in-most-apis": {
+        "tag": "work",
+        "why": "Change one number in the address and read a stranger’s order."
+      },
+      "small-rules-with-large-effects": {
+        "tag": "work",
+        "why": "The list to go through before a login page goes live."
+      }
+    }
+  },
+  "networks/resilience": {
+    "sections": {
+      "slow-is-worse-than-down": {
+        "tag": "both",
+        "why": "The payment page hangs because of a list of suggestions."
+      },
+      "timeouts-the-one-you-cant-skip": {
+        "tag": "work",
+        "why": "Some clients wait for ever if you set nothing."
+      },
+      "one-budget-for-the-whole-request": {
+        "tag": "both",
+        "why": "You’re still working for a user who left long ago."
+      },
+      "retries-help-or-fuel": {
+        "tag": "both",
+        "why": "A short problem turns into a long one, by your own doing."
+      },
+      "circuit-breaker-stop-asking": {
+        "tag": "both",
+        "why": "It gives a struggling service the quiet it needs."
+      },
+      "bulkhead-a-limit-for-each-neighbour": {
+        "tag": "both",
+        "why": "One bad neighbour may cost you some threads, not all."
+      },
+      "what-do-you-show-then": {
+        "tag": "work",
+        "why": "The part that no library can decide for you."
+      },
+      "when-youre-the-slow-one": {
+        "tag": "both",
+        "why": "A long queue makes everybody wait for nothing."
+      }
+    }
+  },
+  "dbms/caching": {
+    "sections": {
+      "what-it-buys-you": {
+        "tag": "both",
+        "why": "Why 99% is ten times better than 90%."
+      },
+      "how-old-may-it-be": {
+        "tag": "work",
+        "why": "The question to ask before you cache anything."
+      },
+      "deleting-beats-updating": {
+        "tag": "both",
+        "why": "Two people change a price at once, and the cache keeps the wrong one."
+      },
+      "the-one-thats-left": {
+        "tag": "book",
+        "why": "How an old price gets in, although you did everything right."
+      },
+      "when-everyone-misses-at-once": {
+        "tag": "both",
+        "why": "The home page expires, and the database falls over."
+      },
+      "when-its-full": {
+        "tag": "both",
+        "why": "Redis starts refusing writes on a busy evening."
+      },
+      "inside-your-app-or-next-to-it": {
+        "tag": "both",
+        "why": "A price that jumps back and forth when you press reload."
+      },
+      "whats-inside-must-stay-readable": {
+        "tag": "work",
+        "why": "A release breaks because old copies are still in the cache."
+      },
+      "when-the-cache-is-down": {
+        "tag": "work",
+        "why": "A helper that nobody can do without any more."
+      },
+      "in-spring": {
+        "tag": "work",
+        "why": "The annotations, and the default that keeps entries for ever."
+      }
+    }
+  },
+  "dbms/messaging": {
+    "sections": {
+      "when-a-message-is-the-right-thing": {
+        "tag": "work",
+        "why": "The mail server is slow, and customers can’t order."
+      },
+      "two-kinds-a-queue-and-a-log": {
+        "tag": "both",
+        "why": "Can you read last Tuesday’s messages again, or not?"
+      },
+      "kafka-in-five-words": {
+        "tag": "both",
+        "why": "The words every conversation about Kafka is made of."
+      },
+      "how-many-partitions": {
+        "tag": "both",
+        "why": "You add workers, and nothing gets faster."
+      },
+      "order": {
+        "tag": "both",
+        "why": "“Paid” arrives before “placed”."
+      },
+      "every-message-may-come-twice": {
+        "tag": "both",
+        "why": "It happens with every crash and every release."
+      },
+      "making-twice-harmless": {
+        "tag": "work",
+        "why": "A customer who gets one mail, not two."
+      },
+      "saving-and-sending-together": {
+        "tag": "both",
+        "why": "An order that nobody hears of, or news of one that doesn’t exist."
+      },
+      "one-bad-message": {
+        "tag": "work",
+        "why": "One broken message, and thousands wait behind it."
+      },
+      "falling-behind": {
+        "tag": "work",
+        "why": "The number to watch, and the moment to worry."
+      },
+      "not-losing-anything": {
+        "tag": "both",
+        "why": "A broker dies, and the orders are still there."
+      }
+    }
+  },
+  "dbms/migrations": {
+    "sections": {
+      "two-versions-at-the-same-time": {
+        "tag": "both",
+        "why": "The release goes out, and the old servers start to fail."
+      },
+      "expand-move-contract": {
+        "tag": "both",
+        "why": "Rename a column, and no customer sees an error."
+      },
+      "the-change-that-stops-everything": {
+        "tag": "both",
+        "why": "A harmless line, and nobody can read an order."
+      },
+      "whats-quick-and-what-isnt": {
+        "tag": "work",
+        "why": "The table to open before every migration."
+      },
+      "copying-old-data": {
+        "tag": "work",
+        "why": "One UPDATE over ten million rows, still running after an hour."
+      },
+      "keeping-track-flyway": {
+        "tag": "work",
+        "why": "The app won’t start, because somebody changed an old file."
+      },
+      "before-you-run-it": {
+        "tag": "work",
+        "why": "Five questions that take a minute."
+      }
+    }
+  },
+  "networks/observability": {
+    "sections": {
+      "three-kinds-of-notes": {
+        "tag": "both",
+        "why": "A chart shows that it’s slow, but not why."
+      },
+      "four-numbers-to-start-with": {
+        "tag": "work",
+        "why": "What to put on the first dashboard of a new service."
+      },
+      "counters-gauges-histograms": {
+        "tag": "both",
+        "why": "Averaging the p99 of ten servers gives a number that means nothing."
+      },
+      "the-label-trap": {
+        "tag": "work",
+        "why": "One extra label, and the monitoring falls over."
+      },
+      "following-one-request": {
+        "tag": "both",
+        "why": "Five services took part. Which one was slow?"
+      },
+      "you-cant-keep-them-all": {
+        "tag": "both",
+        "why": "The one request you need was not recorded."
+      },
+      "logs-you-can-search": {
+        "tag": "work",
+        "why": "Finding one failed payment among a million lines."
+      },
+      "how-good-is-good-enough": {
+        "tag": "both",
+        "why": "Release today, or fix things first? A number decides."
+      },
+      "alarms-worth-waking-up-for": {
+        "tag": "work",
+        "why": "A phone that rings only when it matters."
+      },
+      "ringing-at-the-right-speed": {
+        "tag": "both",
+        "why": "A big outage rings at once, a small one waits until morning."
+      },
+      "in-spring-boot": {
+        "tag": "work",
+        "why": "Four lines, and you can see what your service does."
+      }
+    }
+  }
+}

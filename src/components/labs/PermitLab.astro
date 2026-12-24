@@ -1,0 +1,12 @@
+---
+/** Second lab for os/races-and-locks. Rules in src/labs/permits.ts, picture in src/labs/permits.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/permits.ui'
+---
+<Play name="permits" lesson="os/races-and-locks#permits" ui={ui}
+  how="A semaphore with three permits guards three rooms. You decide who arrives, who finishes and who crashes."
+  cap="Here the first in the queue goes first. Java only promises that if you ask for a fair semaphore. In some textbooks the count goes below zero, and −2 means that two are waiting. On Linux it stops at zero." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('permits', () => import('../../labs/permits.ui'))
+</script>

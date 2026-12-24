@@ -1,13 +1,13 @@
 # Learn
 
-Illustrated courses, live at https://learn.shreshthverma.com:
+Illustrated courses for developers who want to understand what’s under their code, live at https://learn.shreshthverma.com:
 
-- **Computer networks** (`/networks`): 11 lessons
-- **Operating systems** (`/os`): 10 lessons
-- **Databases** (`/dbms`): 12 lessons
+- **Computer networks** (`/networks`): 15 lessons
+- **Operating systems** (`/os`): 11 lessons
+- **Databases** (`/dbms`): 16 lessons
 - **AI for developers** (`/ai`): 10 lessons
 
-This site is for learning. Revision cards live in the separate flashcards app (`Shreshth21/flashcards`, Tech deck).
+This site is for understanding: why a system behaves the way it does, and what to do when it doesn’t. Revision cards live in the separate flashcards app (`Shreshth21/flashcards`, Tech deck).
 
 ## Run it
 

@@ -12,6 +12,7 @@ sources:
   - ['Abadi: Consistency Tradeoffs in Modern Distributed Database System Design (PACELC)', 'https://cs.umd.edu/~abadi/papers/abadi-pacelc.pdf']
   - ['Apache Cassandra: Dynamo', 'https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html']
 ---
+import LagLab from '../../components/labs/LagLab.astro'
 
 <Walk label="A read from a replica that lags behind" h={260}
   nodes={{ a: [56, 120, 'You', 'phone', 'you'], p: [190, 60, 'Primary', 'db', 'srv'], r: [300, 180, 'Replica', 'db', 'dns'] }}
@@ -42,6 +43,8 @@ Try these first, in this order. They’re far simpler.
   ['What for', 'srv', ['If one fails, another takes over', 'Spread the reads', 'Be close to users all over the world']],
   ['What it doesn’t do', 'bad', ['More writes per second', 'Every copy has to do all of them', 'It’s no backup either (lesson 10)']],
 ]} />
+
+<LagLab />
 
 ### Wait for the copy or not?
 

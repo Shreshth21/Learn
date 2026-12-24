@@ -11,6 +11,7 @@ sources:
   - ['Härder, Reuter: Principles of Transaction-Oriented Database Recovery (1983)', 'https://doi.org/10.1145/289.291']
   - ['Spring Framework: transaction management', 'https://docs.spring.io/spring-framework/reference/data-access/transaction.html']
 ---
+import VanishLab from '../../components/labs/VanishLab.astro'
 
 <Walk label="A money transfer as one transaction" h={240}
   nodes={{ a: [70, 120, 'Asha', 'db', 'you'], b: [290, 120, 'Ravi', 'db', 'srv'] }}
@@ -22,6 +23,8 @@ sources:
     { title: 'Second try, with both steps', text: 'This time it also gives 500 to Ravi.', on: ['a', 'b'], wires: ['a-b'], tone: 'you', say: [[70, 50, '500', 'you'], [290, 50, '700', 'srv'], [180, 200, 'total 1,200', 'mid']] },
     { title: 'COMMIT', text: 'Now it’s final. If the power fails a second later, the transfer is still there.', on: ['a', 'b'], wires: ['a-b'], tone: 'srv', say: [[70, 50, '500', 'you'], [290, 50, '700', 'srv'], [180, 200, 'guaranteed', 'srv']] },
   ]} />
+
+<VanishLab />
 
 A **transaction** is a group of steps that counts as one. It ends in one of two ways: **COMMIT** (all of it counts) or **ROLLBACK** (none of it does).
 

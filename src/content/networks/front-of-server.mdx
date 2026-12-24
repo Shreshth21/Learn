@@ -6,7 +6,7 @@ part: In production
 minutes: 30
 intro: A request rarely goes straight to your code. It passes through several helpers first, and each one solves a problem your app would otherwise have to solve itself.
 sources:
-  - ['RFC 9110: proxies and gateways', 'https://www.rfc-editor.org/rfc/rfc9110#section-3.7']
+  - ['RFC 9110: proxies and gateways', 'https://www.rfc-editor.org/rfc/rfc9110.html#section-3.7']
   - ['RFC 9111: HTTP caching', 'https://www.rfc-editor.org/rfc/rfc9111']
   - ['MDN: X-Forwarded-For', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For']
   - ['MDN: 429 Too Many Requests', 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429']
@@ -14,6 +14,7 @@ sources:
   - ['Redis: semantic cache', 'https://redis.io/docs/latest/develop/use-cases/semantic-cache/']
   - ['Cloudflare: what gets cached', 'https://developers.cloudflare.com/cache/concepts/default-cache-behavior/']
 ---
+import DrainLab from '../../components/labs/DrainLab.astro'
 
 <Walk label="A request passing through a CDN, a load balancer and an app server" h={262}
   nodes={{ you: [42, 120, 'You', 'laptop', 'you'], cdn: [132, 120, 'CDN', 'cloud', 'dns'], lb: [222, 120, 'Balancer', 'split', 'lock'], a: [316, 34, 'App 1', 'server', 'srv'], b: [316, 120, 'App 2', 'server', 'srv'], c: [316, 206, 'App 3', 'server', 'srv'] }}
@@ -25,6 +26,8 @@ sources:
     { title: 'App 1 stops responding', text: 'Regular health checks fail, so the balancer stops sending it traffic. Users don’t notice much.', on: ['lb', 'b', 'c'], wires: ['lb-b', 'lb-c'], off: ['lb-a'], tone: 'lock', say: [[186, 66, 'App 1 is out', 'bad']] },
     { title: 'Traffic grows', text: 'Start more app servers and add them to the list. The address users see never changes.', on: ['lb', 'a', 'b', 'c'], wires: ['lb-a', 'lb-b', 'lb-c'], tone: 'lock', say: [[176, 66, 'One address, many servers', 'lock']] },
   ]} />
+
+<DrainLab />
 
 ## Forward and reverse proxies
 

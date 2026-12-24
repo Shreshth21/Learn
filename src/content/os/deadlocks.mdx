@@ -4,13 +4,14 @@ title: Deadlocks
 short: Everyone waits for everyone else
 part: Working together
 minutes: 22
-intro: Locks stop threads from stepping on each other. Used carelessly, they also stop them completely, for ever. It’s one of the most asked questions in this whole course.
+intro: Locks stop threads from stepping on each other. Used carelessly, they also stop them completely, for ever. This lesson shows how that happens, and how to make it impossible.
 sources:
   - ['Coffman, Elphick, Shoshani: System Deadlocks (1971)', 'https://doi.org/10.1145/356586.356588']
   - ['PostgreSQL: deadlocks', 'https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-DEADLOCKS']
   - ['Java API: Lock.tryLock', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/locks/Lock.html']
   - ['Java tools: jstack', 'https://docs.oracle.com/en/java/javase/25/docs/specs/man/jstack.html']
 ---
+import StuckLab from '../../components/labs/StuckLab.astro'
 
 <Walk label="Two bank transfers blocking each other" h={260}
   nodes={{ a: [56, 130, 'Thread A', 'thread', 'you'], x: [180, 60, 'Asha’s', 'lock', 'lock'], y: [180, 178, 'Ravi’s', 'lock', 'lock'], b: [304, 130, 'Thread B', 'thread', 'dns'] }}
@@ -25,7 +26,7 @@ sources:
 
 ## The four conditions
 
-A deadlock needs **all four** of these at once. Learn them: interviewers ask for the list.
+A deadlock needs **all four** of these at once. Read them as four places where you can step in.
 
 <Hops items={[
   ['Mutual exclusion', 'Only one can hold the thing at a time.', 'lock'],
@@ -90,7 +91,7 @@ Textbooks list four strategies.
 | Strategy | How | Where |
 |---|---|---|
 | Prevention | Make one of the four conditions impossible | Your own code |
-| Avoidance | Before granting, check the system would stay safe | Banker’s algorithm, mostly in exams |
+| Avoidance | Before granting, check the system would stay safe | Banker’s algorithm, mostly in textbooks |
 | Detection | Let it happen, find the ring, stop one | Databases |
 | Ignoring | It’s rare, restart if needed | Many general-purpose systems, for user programs |
 
@@ -105,6 +106,8 @@ Textbooks list four strategies.
   ['Livelock', 'dns', ['Everyone moves, nothing gets done', 'In a corridor, both step left, both step right…', 'Fix: wait a random time before retrying']],
   ['Starvation', 'you', ['The others get on fine', 'One never gets its turn', 'Fix: fair locks, ageing']],
 ]} />
+
+<StuckLab />
 
 **Priority inversion** is worth knowing too. A low-priority thread holds a lock that a high-priority one needs. Medium threads keep running ahead of the low one, so it never finishes, and the high one waits for all of them. The fix is **priority inheritance**: while it holds the lock, the low thread borrows the high priority.
 

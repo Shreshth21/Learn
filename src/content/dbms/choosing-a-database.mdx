@@ -4,13 +4,15 @@ title: Choosing a database
 short: SQL, NoSQL, and how to argue for one
 part: Beyond one machine
 minutes: 28
-intro: “Which database would you use, and why?” This question comes in almost every design interview. After eleven lessons, you can do better than “NoSQL, because it scales”.
+intro: “Which database would you use, and why?” Every new service starts with this question. After eleven lessons, you can do better than “NoSQL, because it scales”.
 sources:
-  - ['RocksDB: overview (LSM trees)', 'https://github.com/facebook/rocksdb/wiki/RocksDB-Overview']
+  - ['RocksDB: overview (LSM trees)', 'https://github.com/meta/rocksdb/wiki/RocksDB-Overview']
   - ['Apache Cassandra: storage engine', 'https://cassandra.apache.org/doc/latest/cassandra/architecture/storage-engine.html']
   - ['MongoDB: transactions', 'https://www.mongodb.com/docs/manual/core/transactions/']
   - ['PostgreSQL: JSON types', 'https://www.postgresql.org/docs/current/datatype-json.html']
-  - ['Google Spanner: TrueTime and external consistency', 'https://cloud.google.com/spanner/docs/true-time-external-consistency']
+  - ['Google Spanner: TrueTime and external consistency', 'https://docs.cloud.google.com/spanner/docs/true-time-external-consistency']
+  - ['pgvector: vector search in PostgreSQL', 'https://github.com/pgvector/pgvector']
+  - ['PostgreSQL: unique indexes', 'https://www.postgresql.org/docs/current/indexes-unique.html']
 ---
 
 <Walk label="Four questions before choosing" h={240}
@@ -90,7 +92,7 @@ When reading, an LSM tree might have to search many files. A **Bloom filter** pe
 
 Large systems often use several: PostgreSQL for orders, Redis as a cache, Elasticsearch for search. That’s called **polyglot persistence**. But each one has to be run, backed up and understood. And the copies must be kept in step, for example by reading the main database’s log (**change data capture**).
 
-So start with one. PostgreSQL alone can do JSON, full-text search, job queues and even vector search. Add a second one when you can say exactly what the first one can’t do.
+So start with one. PostgreSQL alone can do JSON, full-text search and job queues, and vector search with the pgvector extension. Add a second one when you can say exactly what the first one can’t do.
 
 ## Practice: argue for it
 
@@ -115,7 +117,7 @@ Cover the right side and think first.
   ['Choice', 'Relational. The amount is small: 10 million seats a year. What matters is being correct.', 'srv'],
   ['Tables', 'shows, seats, bookings, customers. UNIQUE (show_id, seat_no) on bookings makes a double sale impossible.', 'lock'],
   ['Reserving', 'A row with “reserved until 14:10”. One atomic UPDATE takes it if it’s free or has expired.', 'lock'],
-  ['Indexes', 'bookings (show_id), bookings (customer_id, created_at).', 'dns'],
+  ['Indexes', 'bookings (customer_id, created_at). Finding the bookings of a show needs no index of its own: UNIQUE (show_id, seat_no) already made one that starts with show_id.', 'dns'],
   ['Load', 'Reads from a cache or replica. The seat map may be a few seconds old, because the booking itself checks again.', 'dns'],
   ['Rush', 'A waiting room in front, so that the database only gets as much as it can take.', 'dns'],
   ['Growth', 'Archive old shows through partitions. Only if needed, shard by show_id.', 'mid'],
@@ -124,7 +126,7 @@ Cover the right side and think first.
 This brings together keys (lesson 2), indexes (5), atomic updates (8) and scaling (11). And it names the weak spot, the rush, before being asked.
 
 <Note>
-**There’s rarely one right answer.** Interviewers want to hear the reasons. “I’d take PostgreSQL, because bookings need transactions, and 10 million rows a year fit easily. If we had a million writes a second, I’d think again” is a strong answer.
+**There’s rarely one right answer.** What counts is the reason. “I’d take PostgreSQL, because bookings need transactions, and 10 million rows a year fit easily. If we had a million writes a second, I’d think again” is a strong answer.
 </Note>
 
 ## See it yourself

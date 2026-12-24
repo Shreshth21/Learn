@@ -30,12 +30,12 @@ export function entriesOf(html, id) {
   let cur = { id: `${id}#`, lesson, heading: '', text: '' }
   const push = () => { if (cur.text || !cur.heading) entries.push({ ...cur, text: clean(cur.text) }) }
   for (const el of main.childNodes) {
-    if (el.nodeType !== 1 || el.rawTagName === 'h1' || el.classList.contains('src') || el.classList.contains('next')) continue
+    if (el.nodeType !== 1 || el.rawTagName === 'h1' || ['src', 'next', 'about', 'sectag', 'score', 'lab'].some((c) => el.classList.contains(c))) continue
     if (/^h[23]$/.test(el.rawTagName)) {
       push()
       cur = { id: `${id}#${el.getAttribute('id')}`, lesson, heading: clean(el.text), text: '' }
     } else if (el.rawTagName === 'details') {
-      entries.push({ id: `${id}#${el.getAttribute('id')}`, lesson, heading: clean(el.querySelector('summary').text), text: textOf(el.querySelector('div')), question: true })
+      entries.push({ id: `${id}#${el.getAttribute('id')}`, lesson, heading: clean(el.querySelector('summary').text), text: textOf(el.querySelector('[data-answer]')), question: true })
     } else cur.text += ' ' + textOf(el)
   }
   push()

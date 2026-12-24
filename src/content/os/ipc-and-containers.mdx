@@ -13,6 +13,7 @@ sources:
   - ['Linux kernel: cgroup v2', 'https://docs.kernel.org/admin-guide/cgroup-v2.html']
   - ['Docker docs: security', 'https://docs.docker.com/engine/security/']
 ---
+import LimitLab from '../../components/labs/LimitLab.astro'
 
 <Walk label="Building a container step by step" h={252}
   nodes={{ p: [70, 110, 'Process', 'app', 'you'], k: [290, 110, 'Linux kernel', 'shield', 'dns'] }}
@@ -24,6 +25,8 @@ sources:
     { title: 'Give it its own files', text: 'An image holds the app and its libraries. They become its whole disk.', on: ['p', 'k'], wires: ['p-k'], tone: 'lock', say: [[92, 40, 'namespaces', 'lock'], [188, 40, 'cgroups', 'lock'], [270, 40, 'image', 'srv']] },
     { title: 'That’s a container', text: 'There’s no small computer inside. It’s a normal process with a restricted view, on the same kernel as everyone else.', on: ['p', 'k'], wires: ['p-k'], tone: 'srv', say: [[180, 40, 'still just a process', 'srv']] },
   ]} />
+
+<LimitLab />
 
 We’ll come back to containers below. First, the opposite problem: getting through the walls.
 

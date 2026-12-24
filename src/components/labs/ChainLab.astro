@@ -1,0 +1,12 @@
+---
+/** Lab for ai/tools-and-agents. Rules in src/labs/chain.ts, picture in src/labs/chain.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/chain.ui'
+---
+<Play name="chain" lesson="ai/tools-and-agents" ui={ui}
+  how="An agent works in steps, and each builds on the one before. If one goes wrong, the whole job does."
+  cap="This assumes that the check notices every mistake, and that one bad step ruins the run. Real life is a bit kinder with the second and harder with the first." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('chain', () => import('../../labs/chain.ui'))
+</script>

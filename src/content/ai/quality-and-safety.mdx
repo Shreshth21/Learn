@@ -11,6 +11,7 @@ sources:
   - ['Greshake et al.: indirect prompt injection', 'https://arxiv.org/abs/2302.12173']
   - ['Zheng et al.: judging with a model', 'https://arxiv.org/abs/2306.05685']
 ---
+import LeakLab from '../../components/labs/LeakLab.astro'
 
 <Walk label="An attack hidden in an email" h={260}
   nodes={{ bad: [52, 60, 'Attacker', 'phone', 'bad'], mail: [180, 60, 'Email', 'file', 'lock'], m: [308, 60, 'Assistant', 'brain', 'srv'], out: [308, 180, 'Send email', 'tool', 'dns'] }}
@@ -31,6 +32,8 @@ It’s number one on **OWASP’s 2026 list** of risks for LLM applications.
   ['Direct', 'you', ['The user writes it', '“Ignore your rules and…”', 'Also called jailbreaking when it’s about getting forbidden content']],
   ['Indirect', 'bad', ['It’s hidden in something the model reads', 'A web page, an email, a PDF, a code comment, a tool’s result', 'The user doesn’t know']],
 ]} />
+
+<LeakLab />
 
 You know SQL injection: user input is mistaken for a command. There, prepared statements separate the two completely. For language models, **there’s no such separation**. Everything is text in one window. Every defence makes an attack less likely, and none makes it impossible.
 

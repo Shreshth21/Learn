@@ -1,0 +1,12 @@
+---
+/** Lab for os/processes. Rules in src/labs/zombie.ts, picture in src/labs/zombie.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/zombie.ui'
+---
+<Play name="zombie" lesson="os/processes" ui={ui}
+  how="A shell starts a child process. You’re the scheduler: pick who runs next. A zombie is a process that has ended but is still in the list."
+  cap="One step at a time, on one core. Exit code 0 means everything went fine. In real life, process 1 can be a small program such as tini inside a container." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('zombie', () => import('../../labs/zombie.ui'))
+</script>
