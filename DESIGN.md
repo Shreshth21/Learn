@@ -157,6 +157,8 @@ The unit is the isometric block. It is the logo, the stud, the step, the list ma
 - **Section tag**: the small block and a word under a heading. The reason opens on tap, or on hover with a mouse.
 - **Say it in an interview**: the recap at the end. Smaller heading, plain surface, no colour. It never competes with the lesson.
 - **Check yourself**: the question, room for your own words, then the answer, then you say whether you had it.
+- **Step number**: every lesson has one number, its place on the path. It’s in the square in front of the lesson, on the home page and on the course pages. Never number the lessons of one course on their own.
+- **Number tiles**: at the top of a course page, the whole path as small numbers. That course’s are lit up, finished ones are blue, the next one has a ring.
 - **Path**: a stage is a flight of steps, one per lesson. Solid is ready, dashed is planned, blue is done. The two-week interview route is one quiet line below the path.
 - **Icons** (`src/draw/icons.ts`) and models (`src/draw/isles.ts`): built from `box` and `cyl` in `src/draw/iso.ts`. New ones too, so the angle and the light always match.
 

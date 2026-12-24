@@ -1,10 +1,10 @@
 ---
 /** One course's model on its own, with a stud for every lesson. */
-import { getCollection } from 'astro:content'
+import { lessonsOf } from '../path'
 import { base, bounds, ISLES } from '../draw/isles'
 import type { CourseId } from '../courses'
 interface Props { id: CourseId; /** Lets it move between pages. */ named?: boolean }
 const { id, named } = Astro.props, m = ISLES[id]
-const ids = (await getCollection(id)).sort((a, b) => a.data.n - b.data.n).map((l) => l.id)
+const ids = (await lessonsOf(id)).map((l) => l.slug)
 ---
 <svg class="iso" viewBox={bounds(id).join(' ')} aria-hidden="true" style={named ? `view-transition-name:isle-${id}` : undefined} set:html={base(m.w, m.d, ids, id) + m.art} />

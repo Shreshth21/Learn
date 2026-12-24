@@ -30,7 +30,7 @@ function show(short: boolean, open = true) {
     s.querySelector('[data-stage-count]')!.textContent = n && n === of.length ? 'Done' : n ? `${n} of ${of.length} done` : `${of.length} ${of.length === 1 ? 'lesson' : 'lessons'}`
   })
   rows.forEach((r) => { r.querySelector('[data-state]')!.textContent = r.classList.contains('done') ? 'Done. ' : ''; r.classList.toggle('now', r === next); r.querySelector('[data-tag]')!.textContent = r !== next ? '' : started ? 'Next' : 'Start here' })
-  if (next) Object.assign(d, { nextTitle: started ? `Next: ${next.dataset.title}` : next.dataset.title, nextText: next.dataset.note, nextGo: started ? 'Continue' : 'Start here', nextHref: next.querySelector('a')!.getAttribute('href') })
+  if (next) Object.assign(d, { nextTitle: started ? `Next: ${next.dataset.title}` : next.dataset.title, nextText: next.dataset.note, nextGo: `${started ? 'Continue' : 'Start'} at step ${next.querySelector('.mark b')!.textContent}`, nextHref: next.querySelector('a')!.getAttribute('href') })
   else Object.assign(d, { nextTitle: short ? 'You’ve done the interview route' : 'You’ve done every lesson', nextText: 'Pick any part of the picture to go back to it.', nextGo: 'Start again', nextHref: rows[0]!.querySelector('a')!.getAttribute('href') })
   set('[data-title]', d.nextTitle!); set('[data-text]', d.nextText!); set('[data-go]', d.nextGo!); panel.querySelector<HTMLAnchorElement>('[data-go]')!.href = d.nextHref!
 }

@@ -23,8 +23,8 @@ All four courses are one picture: the life of one request. You tap a button. The
 ## Capabilities and Constraints
 - Astro and MDX, static HTML first, small vanilla TypeScript, no UI framework, self-hosted fonts.
 - Labs are small working models with one goal each. Real state and real rules, not recorded animations. A simplification is stated in the caption.
-- `src/data/path.json` holds the learning order and planned lessons. `src/data/sections.json` tags every section as real world, a bit of both, or theory (`book` in the file). The reason next to a theory tag says what it helps you understand.
-- Terms used on screen: "lesson", "course", "lab", "Real world", "Bit of both", "Theory", "planned".
+- `src/data/path.json` holds the learning order and planned lessons. The order also numbers the lessons. The home page is where you learn, a course page is where you look something up, and both show the same numbers. `src/data/sections.json` tags every section as real world, a bit of both, or theory (`book` in the file). The reason next to a theory tag says what it helps you understand.
+- Terms used on screen: "lesson", "step" (a lesson’s number on the path, the same on every page), "lab", "Real world", "Bit of both", "Theory", "planned".
 
 ## Brand Commitments
 - Dark only. Graphite greys, modern and sleek, one confident accent. Drawn symbols with character.

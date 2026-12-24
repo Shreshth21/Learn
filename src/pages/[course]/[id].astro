@@ -25,15 +25,15 @@ import { getPath } from '../../path'
 export async function getStaticPaths() {
   const stages = await getPath(), order = stages.flatMap((s) => s.lessons.filter((l) => l.live).map((l) => ({ ...l, stage: s })))
   const paths = await Promise.all(COURSE_IDS.map(async (course) => {
-    const all = (await getCollection(course)).sort((a, b) => a.data.n - b.data.n)
+    const at = (id: string) => order.findIndex((l) => l.id === `${course}/${id}`), all = (await getCollection(course)).sort((a, b) => at(a.id) - at(b.id))
     return all.map((lesson, i) => {
-      const k = order.findIndex((l) => l.id === `${course}/${lesson.id}`)
-      return { params: { course, id: lesson.id }, props: { course, lesson, all, next: all[i + 1], stage: order[k]?.stage, onPath: order[k + 1], onShort: order.find((l, j) => j > k && l.core) } }
+      const k = at(lesson.id)
+      return { params: { course, id: lesson.id }, props: { course, lesson, all, next: all[i + 1], step: order[k]!.step, of: order.at(-1)!.step, stage: order[k]!.stage, onPath: order[k + 1], onShort: order.find((l, j) => j > k && l.core) } }
     })
   }))
   return paths.flat()
 }
-const { course, lesson, all, next, stage, onPath, onShort } = Astro.props, name = COURSES[course].name, page = `${course}/${lesson.id}`
+const { course, lesson, all, next, step, of, stage, onPath, onShort } = Astro.props, name = COURSES[course].name, page = `${course}/${lesson.id}`
 const { Content, headings } = await render(lesson)
 const d = lesson.data
 const components = { Walk, Seq, Hops, Layers, Bars, Term, Parts, Say, Note, Grid, Q, table: Table, h2: H2, h3: H3 }
@@ -63,7 +63,7 @@ const same = next && go && go.href !== `/${course}/${next.id}` ? next : null
     <h1>{d.title}</h1>
     <p class="intro">{d.intro}</p>
     <div class="about">
-      <p class="facts"><span>{d.minutes} min</span><a class="pos" href={`/${course}`}>Lesson {d.n} of {all.length} in {name}</a>{tags.map((t) => <span class="k"><TagMark tag={t} />{count(t)} {t === 'both' ? <span><span class="wide">a bit of </span>both</span> : LABEL[t].toLowerCase()}</span>)}</p>
+      <p class="facts"><span>{d.minutes} min</span><a class="pos" href="/#path">Step {step} of {of}</a>{tags.map((t) => <span class="k"><TagMark tag={t} />{count(t)} {t === 'both' ? <span><span class="wide">a bit of </span>both</span> : LABEL[t].toLowerCase()}</span>)}</p>
       {tags.length > 0 && <div class="map" aria-hidden="true">{map.map((m) => <a href={`#${m.slug}`} style={`flex-grow:${m.size}`} data-tag={m.tag} data-seg-of={m.slug} title={`${m.text}${m.tag ? `: ${LABEL[m.tag]}` : ''}`} tabindex="-1" />)}</div>}
     </div>
     <Content components={components} />
@@ -72,7 +72,7 @@ const same = next && go && go.href !== `/${course}/${next.id}` ? next : null
       {go ? <><p class="lead" data-lead>Next on your path{go.note && `, in ${go.note}`}</p><p class="disp" data-next>{go.title}</p><a class="btn" data-finish data-onward href={go.href}>Done, next lesson</a></>
         : <><p class="lead">That was the last lesson on the path</p><p class="disp">You’ve been all the way through</p><a class="btn" data-finish href="/">Done, back to the big picture</a></>}
       {same && <p class="same">Or stay in {name}: <a data-finish href={`/${course}/${same.id}`}>{same.data.title}</a></p>}
-      {stage && <p class="same">You’re in <a href="/#path">stage {stage.n}, {stage.title}</a></p>}
+      <p class="same">This is step {step} of {of}, in <a href="/#path">{stage.title}</a></p>
       <p class="same" data-undo hidden><span data-undo-text></span> <button type="button"></button></p>
     </div>
   </main>
@@ -94,7 +94,7 @@ const same = next && go && go.href !== `/${course}/${next.id}` ? next : null
   .strip { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 2px; height: 4px; } .strip i { flex-basis: 0; background: #3b3e43; transition: background-color 200ms; } .strip .past { background: var(--you-d); } .strip .here { background: var(--you); }
   .rail, .toc { display: none; }
 
-  .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 15px; margin: 0; font-size: 15px; line-height: 1.5; color: var(--mute); } .facts a { color: inherit; } .facts .k { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); } .facts .pos, .wide { display: none; }
+  .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 15px; margin: 0; font-size: 15px; line-height: 1.5; color: var(--mute); } .facts a { color: inherit; } .facts .k { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); } .wide { display: none; }
   .map { display: flex; gap: 3px; height: 12px; margin-top: 9px; } .map a { flex-basis: 0; min-width: 5px; border-radius: 3px; background: #2f3135; }
   .map [data-tag='work'] { background: #b4b6bb; } .map [data-tag='both'] { background: linear-gradient(#5b5e65 50%, #b4b6bb 50%); } .map [data-tag='book'] { background: none; box-shadow: inset 0 0 0 1.5px #7b7e85; }
 
@@ -116,7 +116,7 @@ const same = next && go && go.href !== `/${course}/${next.id}` ? next : null
     .rail li a { display: grid; grid-template-columns: 13px 1fr; gap: 12px; align-items: start; color: var(--mute); text-decoration: none; padding: 9px 10px; margin: 0 -10px; border-radius: 9px; } .rail li i { width: 11px; height: 11px; border-radius: 3px; background: #43464c; margin-top: 5px; } .rail .done i { background: var(--you); }
     .rail a[aria-current] { background: var(--raise); color: var(--text); font-weight: 650; }
     main { padding: 40px 40px 110px; width: 100%; max-width: 860px; } main > :global(:is(p, ul, ol, h2, h3, pre, .sectag)), .about { max-width: 680px; }
-    .intro { font-size: 21px; line-height: 1.5; margin: 14px 0 16px; } .facts { font-size: 15.5px; gap: 2px 18px; } .facts .pos, .wide { display: inline; } .map { margin-top: 9px; }
+    .intro { font-size: 21px; line-height: 1.5; margin: 14px 0 16px; } .facts { font-size: 15.5px; gap: 2px 18px; } .wide { display: inline; } .map { margin-top: 9px; }
     .next { padding: 32px 34px 30px; } .next .disp { font-size: 34px; }
   }
   @media (hover: hover) and (pointer: fine) { .rail li a:hover, .toc a:hover, .facts a:hover { color: var(--text); } .map a:hover { background: var(--you); } }

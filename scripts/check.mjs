@@ -42,6 +42,13 @@ for (const id of ids) {
   for (const t of tags) assert(heads.includes(t), `sections.json: ${id} has no section ${t}`)
 }
 
+// Every lesson has one number, its place on the path, and every page shows the same one.
+const order = data('path').stages.flatMap((s) => s.lessons).map((l) => l.id), page = (p) => readFileSync(`dist/${p}.html`, 'utf8')
+const numbers = (p) => [...page(p).matchAll(/data-tick="([^"]+)".*?<(?:b|span)[^>]*>(\d+)</gs)].map((m) => [m[1], +m[2]])
+assert.deepEqual(numbers('index'), order.map((id, i) => [id, i + 1]).filter(([id]) => ids.includes(id)), 'home: the numbers don’t follow the path')
+for (const course of new Set(order.map((id) => id.split('/')[0]))) assert.deepEqual(numbers(course), numbers('index').filter(([id]) => id.startsWith(`${course}/`)), `${course}: its numbers differ from the home page`)
+for (const id of ids) assert(page(id).includes(`Step ${order.indexOf(id) + 1} of ${order.length}<`), `${id}: wrong step number`)
+
 // The numbers in the lessons, worked out again from scratch.
 const has = (id, s) => assert(text[id].includes(s), `${id}: expected “${s}”`)
 const size = (prefix) => 2 ** (32 - prefix)
