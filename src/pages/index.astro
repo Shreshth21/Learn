@@ -1,11 +1,10 @@
 ---
-import { getCollection } from 'astro:content'
 import { COURSE_IDS, type CourseId } from '../courses'
 import Base from '../layouts/Base.astro'
 import Path from '../components/Path.astro'
 import Scene from '../components/Scene.astro'
-import { getPath } from '../path'
-const ids = Object.fromEntries(await Promise.all(COURSE_IDS.map(async (id) => [id, (await getCollection(id)).sort((a, b) => a.data.n - b.data.n).map((l) => l.id)]))) as Record<CourseId, string[]>
+import { getPath, lessonsOf } from '../path'
+const ids = Object.fromEntries(await Promise.all(COURSE_IDS.map(async (id) => [id, (await lessonsOf(id)).map((l) => l.slug)]))) as Record<CourseId, string[]>
 const first = (await getPath()).flatMap((s) => s.lessons).find((l) => l.live)!
 ---
 <Base title="Learn" description="Four illustrated courses for developers, one picture: what happens to a request after you tap.">
@@ -15,7 +14,7 @@ const first = (await getPath()).flatMap((s) => s.lessons).find((l) => l.live)!
       <Scene lessons={ids} />
       <div class="panel" data-panel>
         <div aria-live="polite"><p class="disp" data-title>{first.title}</p><p data-text>The first lesson: the whole journey in five steps.</p></div>
-        <a class="btn" data-go href={`/${first.id}`}>Start here</a>
+        <a class="btn" data-go href={`/${first.id}`}>Start at step 1</a>
       </div>
     </div>
     <Path />
