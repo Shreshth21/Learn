@@ -74,6 +74,9 @@ const access = (disk) => 0.99 * 10 + 0.01 * disk; assert.equal(access(5e6).toFix
 assert.deepEqual([128 + 9, 128 + 15], [137, 143]); has('os/processes', '137 is 128 + 9')
 // Java's memory: the log lines and bars were measured on Java 21. These are the sums made from them.
 assert.equal(Math.round(100 * 37.8 / 1768), 2); has('os/jvm-memory', 'about 2% of the time'); assert.deepEqual([1024 / 4, Math.round(1024 * 0.7), 1024 - 717], [256, 717, 307]); has('os/jvm-memory', "['717 heap', 717, 'srv']")
+// Pools and releases. The timings of the five calls were measured on Java 21.
+assert.deepEqual([16, 100, 1000].map((n) => (n / 8) * 0.2), [0.4, 2.5, 25]); has('os/thread-pools', "['25', 25, 'bad']"); assert.deepEqual([300 + 200 + 400, Math.max(300, 200, 400)], [900, 400])
+assert.equal(Math.ceil((4 * 90) / 60), 6); has('os/kubernetes', '4 × 90 ÷ 60 = 6'); assert(10 + 30 < 45 && 10 + 30 > 30); has('os/kubernetes', 'terminationGracePeriodSeconds: 45')
 // AI
 const soft = (T) => { const e = [2, 1, 0].map((x) => Math.exp(x / T)), sum = e.reduce((a, b) => a + b); return e.map((x) => Math.round((1000 * x) / sum) / 10) }
 assert.deepEqual([0.5, 1].map(soft), [[86.7, 11.7, 1.6], [66.5, 24.5, 9]]); assert(Math.abs(soft(2)[0] - 50.7) < 0.11); has('ai/tokens-and-sampling', "['sunny 87', 86.7")
@@ -105,6 +108,8 @@ assert.deepEqual([total(shop), total([shop[0], ...shop])], [1900, 2400]); has('d
 assert.deepEqual([0.9, 0.99].map((h) => Math.round(10000 * (1 - h))), [1000, 100]); has('dbms/caching', '**a hundred times**'); assert.equal(500 * 2, 1000); has('dbms/caching', '1,000 requests find nothing')
 assert.deepEqual([1000 / 50, (500 * 50) / 1000, 200 * 60, 200 * 3600], [20, 25, 12000, 720000]); has('dbms/messaging', '**25 partitions**'); has('dbms/messaging', "['720,000', 720000, 'bad']"); assert.equal(5 * 60 * 1000, 300000)
 assert.equal(1e7 / 5000, 2000); has('dbms/migrations', '2,000 small steps'); assert.equal((2 ** 31 - 1).toLocaleString('en'), '2,147,483,647'); has('dbms/migrations', '2,147,483,647')
+assert.deepEqual([2, 31 * 2, 31 * 2 + 300].map((ms) => (500 * ms) / 1000), [1, 31, 181]); has('dbms/app-and-database', "['181', 181, 'bad']"); assert.equal(10 * (2 - 1) + 1, 11); has('dbms/app-and-database', '10 × (2 − 1) + 1 = 11'); assert.equal(12 * 10, 120); assert.equal(200 * 0.05, 10); has('dbms/app-and-database', '200 × 0.05 = 10')
+for (const n of [1, 2, 3, 4, 5, 7]) has('dbms/consensus', `| ${n} | ${Math.floor(n / 2) + 1} | ${n - Math.floor(n / 2) - 1} |`)
 
 // Labs: the rules they run on, played here without a browser.
 const lab = (name) => import(`../src/labs/${name}.ts`)
@@ -275,6 +280,30 @@ const reach = (from, moves) => {
   // Copying too early does no harm, but it has to be done again.
   const paths = (w, done = []) => (w.error ? [] : rename.done(w) ? [done.join(' ')] : ['rename', 'add', 'copy', 'release', 'drop'].filter((m) => rename.can(w, m)).map((m) => [m, rename.go(w, m)]).filter(([, n]) => JSON.stringify(n) !== JSON.stringify(w)).flatMap(([m, n]) => paths(n, [...done, m])))
   assert.deepEqual(paths(rename.fresh()).sort(), ['add copy release copy release release drop', 'add release copy release release drop'], 'rename lab')
+}
+
+{ // Pools, attacks, locks and releases
+  const { hold, grow, inject, fence, rollout } = await words('hold', 'grow', 'inject', 'fence', 'rollout')
+  const pages = [5, 10, 15, 20, 25, 30, 35, 40].flatMap((pool) => [true, false].flatMap((inside) => [true, false].map((each) => ({ pool, inside, each }))))
+  assert.deepEqual(pages.filter((p) => p.pool <= 10 && hold.served(p) === hold.ASKED).map((p) => [p.inside, p.each]), [[false, false], [false, false]], 'hold lab: with ten connections, it takes both')
+  assert(pages.filter((p) => p.inside).every((p) => hold.served(p) < hold.ASKED), 'hold lab: a bigger pool never makes up for the payment'); assert.deepEqual([hold.held(pages[4]), hold.needed(pages[4])], [362, 181])
+
+  const fill = (room, n) => { let pool = grow.fresh(room); const went = []; for (let i = 0; i < n; i++) { const r = grow.give(pool); pool = r.pool; went.push(r.where) } return { pool, went } }
+  assert.deepEqual(fill(3, 8).went, ['new', 'new', 'queue', 'queue', 'queue', 'extra', 'extra', 'refused'], 'grow lab: as printed in the lesson')
+  assert(reach(grow.fresh(null), [(p) => !grow.full(p) && p.next < 18 && grow.give(p).pool, (p) => p.next < 18 && grow.busy(p) && grow.finish(p).pool]).every((p) => p.threads.length <= 2 && !p.refused.length), 'grow lab: without a limit, never a third thread')
+
+  // Every text of up to five pieces. This was also compared with SQLite, and all of them came out the same.
+  const texts = (n) => (n ? texts(n - 1).flatMap((x) => [x, ...(x.length === n - 1 ? Object.keys(inject.PIECES).map((p) => [...x, p]) : [])]) : [[]]), stolen = texts(5).filter((x) => inject.foreign(inject.ask(x, true)).length)
+  assert.equal(texts(5).length, 1365); assert.equal(stolen.length, 55, 'inject lab'); assert(stolen.every((x) => x.includes('quote') && x.lastIndexOf('or') > x.indexOf('quote')), 'inject lab: it takes a quote first'); assert(texts(5).every((x) => !inject.foreign(inject.ask(x, false)).length), 'inject lab: sent separately, nothing gets out')
+  assert.deepEqual([['paid'], ['paid', 'quote'], ['paid', 'or'], ['paid', 'quote', 'or', 'dash']].map((x) => inject.ask(x, true)?.length ?? null), [2, null, 0, 4])
+
+  const late = (checks) => reach(fence.fresh(checks), [(w) => fence.canRun(w, 0) && fence.step(w, 0), (w) => fence.canRun(w, 1) && fence.step(w, 1), (w) => w.lock !== null && fence.expire(w)])
+  assert(late(false).some((w) => w.spoiled) && late(true).every((w) => !w.spoiled) && late(true).some((w) => w.servers.some((s) => s.end === 'refused')), 'fence lab'); assert(late(false).every((w) => w.servers.every((s) => s.pc === 2) || fence.canRun(w, 0) || fence.canRun(w, 1) || w.lock !== null), 'fence lab: nobody waits for ever')
+
+  const release = (probe, version, from = rollout.fresh(probe)) => { let w = rollout.ship(from, version), worst = rollout.errors(w), n = 0; const seen = [w]; for (; !rollout.still(w) && n < 20; n++) { w = rollout.tick(w); worst = Math.max(worst, rollout.errors(w)); seen.push(w) } assert(n < 20, 'rollout lab: it comes to an end'); for (const x of seen) { assert(x.pods.length <= 5, 'rollout lab: never more than five'); assert(x.pods.filter((p) => p.ready).length >= 3, 'rollout lab: never fewer than three'); assert.equal(new Set(x.pods.map((p) => p.slot)).size, x.pods.length) } return { w, worst, done: rollout.done(w) } }
+  assert.deepEqual(['none', 'live', 'ready'].map((p) => { const r = release(p, '2.0'); return [r.worst, r.done] }), [[100, true], [100, true], [0, false]], 'rollout lab: only readiness stops it')
+  for (const p of ['none', 'live', 'ready']) for (const v of ['1.8', '2.1']) { const r = release(p, v, release(p, '2.0').w); assert(r.done && rollout.errors(r.w) === 0, 'rollout lab: there is always a way out') }
+  assert.deepEqual(release('ready', '2.0').w.pods.map((p) => p.version).sort(), ['1.8', '1.8', '1.8', '2.0', '2.0'])
 }
 
 { // AI

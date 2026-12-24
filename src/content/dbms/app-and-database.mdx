@@ -1,0 +1,237 @@
+---
+n: 17
+title: Your app and the database
+short: Connection pools, ORMs, the N+1 problem
+part: Many users at once
+minutes: 30
+intro: Your code asks for an order, and gets one. In between sit two helpers you rarely look at. One lends out connections, the other writes SQL for you. This lesson shows how each of them can stop a healthy service, and how to see it coming.
+sources:
+  - ['HikariCP: settings', 'https://github.com/brettwooldridge/HikariCP#gear-configuration-knobs-baby']
+  - ['HikariCP: about pool sizing', 'https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing']
+  - ['PostgreSQL: one process for each connection', 'https://www.postgresql.org/docs/current/tutorial-arch.html']
+  - ['PostgreSQL: connection settings', 'https://www.postgresql.org/docs/current/runtime-config-connection.html']
+  - ['PostgreSQL: what each connection is doing', 'https://www.postgresql.org/docs/current/monitoring-stats.html']
+  - ['PgBouncer: pooling modes', 'https://www.pgbouncer.org/features.html']
+  - ['Spring Boot: SQL databases', 'https://docs.spring.io/spring-boot/reference/data/sql.html']
+  - ['Spring: @Transactional', 'https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html']
+  - ['Spring: REQUIRES_NEW', 'https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html']
+  - ['Hibernate: user guide, fetching', 'https://docs.hibernate.org/orm/7.4/userguide/html_single/#fetching']
+  - ['Hibernate: a short introduction', 'https://docs.hibernate.org/orm/7.4/introduction/html_single/']
+  - ['Hibernate 7.4: limits and fetch joins', 'https://docs.hibernate.org/orm/7.4/whats-new/']
+  - ['Spring Data JPA: entity graphs', 'https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html']
+---
+import HoldLab from '../../components/labs/HoldLab.astro'
+
+<Walk label="A pool of connections runs dry" h={248}
+  nodes={{ you: [44, 124, 'Requests', 'phone', 'you'], pool: [160, 124, 'Pool of 10', 'box', 'lock'], db: [310, 56, 'Database', 'db', 'srv'], pay: [310, 194, 'Payment', 'server', 'mid'] }}
+  wires={['you-pool', 'pool-db', 'pool-pay']}
+  steps={[
+    { title: 'Ten open lines', text: 'Opening a connection to a database takes a few trips back and forth. So your app opens ten once, and keeps them. That’s the connection pool.', on: ['pool', 'db'], wires: ['pool-db'], tone: 'lock', say: [[160, 46, '10 free', 'lock']] },
+    { title: 'Borrow and give back', text: 'A request borrows a connection, asks its question and gives it back. That takes a few milliseconds, so ten are enough for a lot of people.', on: ['you', 'pool', 'db'], wires: ['you-pool', 'pool-db'], tone: 'srv', say: [[160, 46, '1 busy, 9 free', 'srv']] },
+    { title: 'One keeps it', text: 'This request starts a transaction and then calls the payment service in the middle of it. For two seconds the connection does nothing. But nobody else can have it.', on: ['pool', 'pay'], wires: ['pool-pay'], tone: 'dns', say: [[160, 46, 'borrowed, but idle', 'dns']] },
+    { title: 'Ten of those', text: 'Now all ten are out. Request number eleven only wants to read one row. It waits in line.', on: ['you', 'pool'], wires: ['you-pool'], tone: 'bad', dash: true, say: [[160, 46, '0 free', 'bad'], [70, 200, 'waiting …', 'bad']] },
+    { title: 'And the database is bored', text: 'After 30 seconds, request eleven gets an error. The shop is down. If you look at the database, it’s healthy and has almost nothing to do.', on: ['db'], tone: 'srv', say: [[310, 126, '2% busy', 'srv'], [70, 200, 'error', 'bad']] },
+  ]} />
+
+<HoldLab />
+
+## Why keep connections at all
+
+A new connection has to be set up over the network, usually encrypted, and then you log in. PostgreSQL also starts **a process of its own** for each one. That’s far too much work for a query that takes one millisecond.
+
+So connections are kept open and shared. In Spring Boot that’s done by a library called **HikariCP**. It’s there as soon as you use a database, with a pool of ten, and most people never look at it again. Until the day it’s empty.
+
+## How many do you need?
+
+You can work it out. It’s the number of requests per second, times the seconds each one keeps its connection:
+
+<Bars unit="connections" rows={[
+  ['One query, 2 ms', [['', 1, 'srv']]],
+  ['31 queries, 62 ms', [['31', 31, 'dns']]],
+  ['31 queries and a payment call, 362 ms', [['181', 181, 'bad']]],
+]} cap="500 requests a second, and a trip to the database takes 2 ms. The traffic is the same in all three." />
+
+So when a pool is empty, don’t ask first “how do I get more?”. Ask “**who holds them, and why so long?**”.
+
+A bigger pool often makes things worse. A database with four cores can work on about four things at a time. If you send it 200 queries at once, they get in each other’s way. The makers of HikariCP suggest starting near **two for each core of the database**, plus a few for slow disks, and then measuring. For a small database, that’s about ten. It’s fine if requests wait a moment for a connection. A short line moves fast.
+
+<Note>
+**Count all your copies.** Twelve copies of your app with ten connections each make 120. PostgreSQL allows 100 by default, and after that says “sorry, too many clients already”. During a release you may have even more copies for a while. If there are really many, put a **PgBouncer** in between. It shares a few real connections among many clients. In its transaction mode, a client only has one during a transaction, so things that belong to a session, such as `SET` or `LISTEN`, no longer work.
+</Note>
+
+## Four ways to run dry
+
+**1. Waiting for someone else in the middle of a transaction.** That’s the one in the picture. It looks harmless:
+
+```java
+@Transactional
+public void pay(long id) {
+    Order order = orders.findById(id).orElseThrow();
+    // two seconds, connection in hand
+    payments.charge(order);
+    order.markPaid();
+}
+```
+
+Better: a short transaction, then the call, then another short transaction.
+
+```java
+public void pay(long id) {
+    // short transaction
+    Order order = orders.load(id);
+    // no connection needed
+    payments.charge(order, order.key());
+    // short transaction
+    orders.markPaid(id);
+}
+```
+
+Now something can go wrong in between: the money is taken, and then your app crashes. So the call carries a [key that makes repeating it harmless](/networks/api-design), and a job looks for orders that got stuck halfway.
+
+**2. Forgetting to give it back.** This happens when you borrow by hand, and an error skips the `close()`. Always use `try (Connection c = pool.getConnection())`, which closes it in any case.
+
+**3. Taking two at a time.** A method with `REQUIRES_NEW` starts a second transaction while the first one waits, and that needs a second connection. If ten requests hold one each and all want another, they wait for each other. It’s a [deadlock](/os/deadlocks), only with connections. With ten threads that need two each, you’d need a pool of at least 10 × (2 − 1) + 1 = 11.
+
+**4. Keeping it until the page is finished.** Spring Boot has a setting named `open-in-view`, and it’s on by default. A request that has asked the database once then keeps its connection until the whole response is written. Turn it off. You’ll see below what that changes.
+
+## What an ORM does for you
+
+Rows and objects don’t look alike. An **ORM** (object-relational mapper) translates between the two. In Java it’s mostly **Hibernate**, used through the standard named **JPA**, often with Spring Data on top.
+
+<Hops items={[
+  ['You ask for an object', 'orders.findById(1042). Hibernate writes the SELECT and builds the order.', 'you'],
+  ['It remembers it', 'Ask for 1042 again in the same transaction, and you get the same object without a query.', 'dns'],
+  ['You change it', 'order.markPaid() only changes a field in memory.', 'you'],
+  ['It notices', 'Before the commit, Hibernate compares all objects it has loaded with how they were, and writes an UPDATE for the changed ones. You never called save.', 'dns'],
+]} />
+
+That’s comfortable, and it also hides something: **which line of your code talks to the database**. A simple getter can be a query.
+
+## One page, 31 queries
+
+You want to show the last 30 orders with the customer’s name:
+
+```java
+List<Order> list = orders.findTop30ByOrderByCreatedAtDesc();
+for (Order o : list) {
+    // a query hides in getCustomer()
+    show(o.getId(),
+         o.getCustomer().getName());
+}
+```
+
+And this is what the database gets:
+
+<Term lines={[
+  ['srv', 'select … from orders order by created_at desc fetch first 30 rows only'],
+  ['dns', 'select … from customers where id = 7'],
+  ['dns', 'select … from customers where id = 12'],
+  ['dns', 'select … from customers where id = 3'],
+  '… and 27 more',
+]} cap="One query for the list, and then one for each row in it. If you list 500 orders, it’s 501." />
+
+This is the **N+1 problem**. Each single query is perfect: it uses the key and takes a millisecond. So your list of slow queries stays empty. What costs you is the way there and back, 31 times.
+
+On your laptop you won’t notice. There are three orders in the test data, and the database is on the same machine.
+
+## Fetch what the page needs
+
+The cure is to say, **for each page**, what belongs to it:
+
+| How | Good for |
+|---|---|
+| Fetch join | One thing for each row, such as the customer |
+| Entity graph | The same, without writing the query |
+| In batches | Lists, such as the items of each order. It loads 50 at once with `where id in (…)` |
+| Only the columns | Pages that only show something. The query fills a small record |
+
+The first two look like this:
+
+```java
+// fetch join
+@Query("""
+    select o from Order o
+    join fetch o.customer
+    """)
+List<Order> findAllWithCustomer();
+
+// entity graph
+@EntityGraph(attributePaths = "customer")
+List<Order> findByStatus(String status);
+```
+
+Batches are one line in the settings: `hibernate.default_batch_fetch_size=50`.
+
+And three traps on the way:
+
+- **Eager doesn’t help.** In JPA, a `@ManyToOne` is loaded at once by default (`EAGER`), and a list only when you touch it (`LAZY`). Eager sounds like a cure for N+1. But if you write a query of your own and don’t mention the customer, Hibernate fetches them one by one right afterwards. Set everything to `LAZY`, and use a fetch join where you need more.
+- **A list and pages, before Hibernate 7.4.** Join the items of each order and ask for “the first 20”. The joined result has a row for each item, so “20 rows” isn’t “20 orders”. Older versions therefore load **all** orders and cut in memory. Since 7.4 the database does the cutting, except on a few that can’t. If your project is older, set `hibernate.query.fail_on_pagination_over_collection_fetch=true`, and you get an error instead of a slow page.
+- **Two lists multiply.** An order with 10 items and 5 notes comes back as 50 rows. Fetch one list with a join, and the other in batches.
+
+### The error that tells you the truth
+
+Touch something lazy after the transaction is over, and you get a `LazyInitializationException`. Many people search for it, and find the advice to leave `open-in-view` on. Then the error is gone, but now your page sends queries while it’s being written, and nobody sees them. The error was right. Something was missing in the query.
+
+## Where an ORM isn’t the right tool
+
+- **Changing many rows.** Loading 10,000 orders to set one field makes 10,000 updates. One `UPDATE … WHERE` does it in one go.
+- **Reports.** Sums and groups are what [SQL is good at](/dbms/sql-queries). Write the query, and read the result into a small record.
+- **Inserting a lot.** Set `hibernate.jdbc.batch_size`, so that many rows travel together. With ids of the type `IDENTITY`, Hibernate can’t do that. Use a sequence.
+
+Knowing Hibernate doesn’t replace knowing SQL. You need it to judge what Hibernate writes.
+
+## See it coming
+
+<Hops items={[
+  ['The error', '“Connection is not available, request timed out after 30000ms”, with total, active, idle and waiting. If active equals total, all are lent out.', 'bad'],
+  ['Is anyone waiting?', 'Spring Boot measures the pool. hikaricp.connections.pending should be 0 nearly all the time. Set an alarm on it.', 'dns'],
+  ['Who holds them?', 'Set leak-detection-threshold to 5 seconds. Whoever keeps a connection for longer ends up in the log, with the exact line in your code.', 'you'],
+  ['What does the database see?', 'Connections that are “idle in transaction” are borrowed and do nothing. That’s the payment call.', 'srv'],
+  ['How many queries?', 'Hibernate can count them. A test that says “this page needs at most 3” finds an N+1 before your customers do.', 'lock'],
+]} />
+
+Also make the line shorter. Nobody looks at a page for 30 seconds. With `connection-timeout` at two or three seconds, people get an error early, and your [threads don’t all get stuck](/networks/resilience).
+
+And a safety net in the database: `idle_in_transaction_session_timeout` ends every transaction that has been doing nothing for too long. It’s off by default. An open transaction also keeps [old row versions](/dbms/locks-and-mvcc) from being cleaned up.
+
+## See it yourself
+
+What are the connections to your database doing right now?
+
+```sql
+SELECT state, count(*), max(now() - state_change) AS longest
+FROM pg_stat_activity
+WHERE datname = current_database()
+GROUP BY state;
+```
+
+And in a Spring Boot app, these lines make the hidden visible:
+
+```properties
+# show every query
+logging.level.org.hibernate.SQL=debug
+# count them, for each session
+spring.jpa.properties.hibernate.generate_statistics=true
+# complain about connections that are kept for more than 5 seconds
+spring.datasource.hikari.leak-detection-threshold=5000
+spring.jpa.open-in-view=false
+```
+
+Open one page of your app and count. If the number grows with the number of rows, you’ve found an N+1.
+
+## Say it in an interview
+
+<Say>
+“Opening a connection is expensive, so an app keeps a pool. The number I need is requests per second times the time each one holds a connection. So when the pool runs out, I first look at who holds connections for long: usually a remote call inside a transaction, a leak, an N+1, or open-in-view. Making the pool bigger is the last step, because the database only has so many cores, and all copies of the app share its limit.
+
+N+1 means one query for a list and then one more for each row. Every query is fast, so it doesn’t show up in the slow query log. I find it by counting queries for each request. I fix it with a fetch join, an entity graph or batch fetching, chosen for that page. I keep associations lazy. And I’m careful with paging over a fetched collection, because Hibernate did that in memory before version 7.4.”
+</Say>
+
+## Check yourself
+
+<Q q="The pool is empty, but the database has almost nothing to do. How can that be?">The connections are borrowed, but idle. Most often, a request waits for another service while its transaction is open. Look for “idle in transaction” in pg_stat_activity.</Q>
+<Q q="200 requests a second, and each holds a connection for 50 ms. How many are busy on average?">200 × 0.05 = 10. A pool of exactly ten would be full all the time, so leave some room, or make each request hold it for less time.</Q>
+<Q q="Why isn’t a pool of 200 simply better than one of 10?">The database can only work on about as many queries at once as it has cores. More of them get in each other’s way. And all copies of your app together must stay below the limit of the database.</Q>
+<Q q="A page got slow, and the slow query log is empty. What do you check?">How many queries the page sends. With N+1, each one is fast, and there are hundreds of them.</Q>
+<Q q="You set the customer to EAGER. Is the N+1 gone?">Only when you load a single order by its id. With a query of your own, Hibernate runs it as you wrote it and then fetches each missing customer one by one. Use a fetch join.</Q>
+<Q q="Why shouldn’t you call another service inside a transaction?">You keep a connection and maybe locks for as long as the other side takes. If it gets slow, your pool runs dry, and pages that have nothing to do with it fail as well.</Q>

@@ -10,7 +10,7 @@ web
 Software engineers with a few years of experience who are learning computer fundamentals properly for the first time. They read in the evening, on a phone or a laptop, usually one lesson at a sitting. The job: understand it for real, as a developer. Know why a system behaves the way it does, and use that at work. Being ready for interviews is a side benefit.
 
 ## Product Purpose
-Four illustrated courses (Networks, Operating systems, Databases, AI), 52 lessons. Each explains one topic from zero in plain words and then goes past the basics. Success is that a reader can predict what a real system will do, and explain a failure they have never seen before. Reciting a definition doesn’t count.
+Four illustrated courses (Networks, Operating systems, Databases, AI), 57 lessons. Each explains one topic from zero in plain words and then goes past the basics. Success is that a reader can predict what a real system will do, and explain a failure they have never seen before. Reciting a definition doesn’t count.
 
 ## Positioning
 All four courses are one picture: the life of one request. You tap a button. The request crosses a network, lands on a server where the operating system runs your code, your code asks a database, and maybe a model. Every lesson has a place on that journey.
@@ -33,7 +33,7 @@ All four courses are one picture: the life of one request. You tap a button. The
 - Voice: plain words, short sentences, no em dashes in interface text.
 
 ## Evidence on Hand
-52 lessons checked against official documents, listed at the end of each. Database timings were measured on PostgreSQL 16. No testimonials, user counts or ratings exist; never invent them.
+57 lessons checked against official documents, listed at the end of each. Database timings were measured on PostgreSQL 16. No testimonials, user counts or ratings exist; never invent them.
 
 ## Product Principles
 1. One big picture per idea, and few words.

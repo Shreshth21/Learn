@@ -1,0 +1,220 @@
+---
+n: 18
+title: Who is in charge?
+short: Leaders, distributed locks, fencing, clocks
+part: Beyond one machine
+minutes: 30
+intro: The bills go out at midnight. You have three servers, and exactly one of them should send them. That sounds easy, until a cable is pulled or a program freezes for a minute. This lesson shows how machines agree on one of them, and what a lock between machines can’t promise.
+sources:
+  - ['Redis: distributed locks', 'https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/']
+  - ['Martin Kleppmann: how to do distributed locking', 'https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html']
+  - ['etcd: what its locks can and can’t do', 'https://etcd.io/docs/v3.6/learning/why/']
+  - ['etcd: questions about clusters', 'https://etcd.io/docs/v3.6/faq/']
+  - ['Raft: the paper', 'https://raft.github.io/raft.pdf']
+  - ['Raft: the site, with a simulation', 'https://raft.github.io/']
+  - ['PostgreSQL: advisory locks', 'https://www.postgresql.org/docs/current/explicit-locking.html']
+  - ['Kubernetes: leases', 'https://kubernetes.io/docs/concepts/architecture/leases/']
+  - ['Kafka: KRaft controllers', 'https://kafka.apache.org/43/operations/kraft/']
+  - ['Cassandra: last write wins', 'https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html']
+  - ['Java: the two clocks', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html']
+  - ['Google Spanner: TrueTime', 'https://docs.cloud.google.com/spanner/docs/true-time-external-consistency']
+---
+import FenceLab from '../../components/labs/FenceLab.astro'
+
+<Walk label="Two servers and one job" h={252}
+  nodes={{ a: [56, 60, 'Server A', 'server', 'you'], b: [56, 196, 'Server B', 'server', 'dns'], lock: [186, 128, 'The lock', 'lock', 'lock'], bills: [312, 128, 'Bills', 'db', 'srv'] }}
+  wires={['a-lock', 'b-lock', 'a-bills', 'b-bills']}
+  steps={[
+    { title: 'Whoever has the lock, works', text: 'Both servers wake up at midnight and ask for the lock. A is faster and gets it. B sees that it’s taken and goes back to sleep.', on: ['a', 'lock'], wires: ['a-lock'], tone: 'you', say: [[186, 60, 'A has it', 'you']] },
+    { title: 'What if A dies?', text: 'Then the lock would stay locked for ever, and no bill would ever be sent again. So it gets a time limit: 30 seconds, and A has to renew it.', on: ['lock'], tone: 'lock', say: [[186, 60, 'A, for 30 s', 'lock']] },
+    { title: 'A freezes', text: 'It isn’t dead. It just stands still for a minute, for example while Java cleans up its memory. It doesn’t know that, because it can’t notice anything.', on: ['a'], tone: 'bad', say: [[66, 118, 'zzz', 'bad']] },
+    { title: 'B takes over', text: 'The 30 seconds are up. The lock is free, B takes it and starts to send bills. That’s exactly as planned.', on: ['b', 'lock', 'bills'], wires: ['b-lock', 'b-bills'], tone: 'dns', say: [[186, 60, 'B has it', 'dns']] },
+    { title: 'A wakes up', text: 'For A, no time has passed. It had the lock a moment ago, so it simply goes on. Now both send bills.', on: ['a', 'b', 'bills'], wires: ['a-bills', 'b-bills'], tone: 'bad', say: [[186, 60, 'two in charge', 'bad']] },
+  ]} />
+
+<FenceLab />
+
+## Slow and dead look the same
+
+On one machine, the kernel knows whether a program is still alive. Between two machines you only have messages. If no answer comes, it may be for many reasons:
+
+<Grid items={[
+  ['It’s dead', 'bad', ['The process has crashed', 'The machine has no power']],
+  ['It’s alive', 'dns', ['It’s busy or frozen for a moment', 'The cable between you is broken', 'The answer was on its way, and got lost']],
+]} />
+
+You can’t tell them apart. You can only wait for a while and then **guess**. Wait for too short, and you replace someone who was only slow. Wait for too long, and nobody works for that time. No clever trick changes this. Everything else in this lesson is about making a wrong guess harmless.
+
+## A lock with a time limit is only a hint
+
+A lock that ends by itself is called a **lease**. In Redis it’s one line:
+
+```bash
+# only if it's free, and for 30 seconds
+SET lock:bills 7f3a9c NX PX 30000
+```
+
+The odd value `7f3a9c` is a random one of your own. When you’re done, you only delete the lock if your value is still in it. Otherwise you might delete the lock of the next one.
+
+This works well nearly always. But look at what it promises: “**nobody else gets the lock for 30 seconds**”. It doesn’t promise that you’re finished by then. And checking once more right before you write doesn’t help. You can freeze between the check and the write.
+
+There’s a second hole. If Redis has a copy and the main one fails, the copy takes over. Locks from the last moment may not have reached it yet, and are given out again.
+
+So ask first what the lock is for:
+
+| If two do it at the same time | Then the lock is for | And it may be |
+|---|---|---|
+| It costs a bit of time and money, such as [filling a cache](/dbms/caching) twice | Saving work | A simple one in Redis. Being wrong now and then is fine |
+| Customers pay twice, or data breaks | Being right | Only one part. The place where you write has to check as well |
+
+## The number that makes it safe
+
+Each time the lock is given out, it comes with **a number that’s one higher than the last**. It’s called a **fencing token**. You send it along with every write, and the place that stores your data remembers the highest it has seen:
+
+<Seq actors={[['A', 'you'], ['Bills', 'srv'], ['B', 'dns']]} msgs={[
+  { bar: 'A gets the lock with number 33, and freezes' },
+  { bar: 'B gets the lock with number 34' },
+  [2, 1, 'Write, number 34', 'Highest so far: 34', 'dns'],
+  [0, 1, 'Write, number 33', 'A just woke up', 'you'],
+  [1, 0, 'No. I’ve seen 34', 'A is too late', 'bad'],
+]} cap="It no longer matters what A believes. The storage decides." />
+
+You don’t need anything special for that. PostgreSQL can hand out the lock **and** the number, in one statement:
+
+```sql
+UPDATE leases
+SET owner = 'server-b',
+    token = token + 1,
+    until = now() + interval '30 seconds'
+WHERE name = 'bills' AND until < now()
+RETURNING token;
+-- 34: you're in charge
+-- no row: someone else is
+```
+
+And this is how a write checks it:
+
+```sql
+UPDATE bills
+SET sent_at = now(), token = 34
+WHERE id = 1042 AND token <= 34;
+-- 0 rows: no longer in charge. Stop
+```
+
+What if the other side can’t check numbers, such as a mail server? Then make repeating harmless. Give each bill [a key of its own](/networks/api-design), so that the second attempt is recognised.
+
+## How do they choose a leader?
+
+The lock itself has to live somewhere. If that’s one machine, everything stops when it fails. If it’s several, they have to agree. That’s called **consensus**, and it has one simple idea: **more than half**.
+
+Two groups can’t both have more than half. So there can’t be two decisions.
+
+<Walk label="Five servers elect a leader" h={262}
+  nodes={{ s1: [180, 42, '1', 'server', 'you'], s2: [316, 116, '2', 'server', 'srv'], s3: [262, 214, '3', 'server', 'dns'], s4: [98, 214, '4', 'server', 'srv'], s5: [44, 116, '5', 'server', 'srv'] }}
+  wires={['s1-s2', 's1-s3', 's1-s4', 's1-s5', 's3-s2', 's3-s4', 's3-s5']}
+  steps={[
+    { title: 'Server 1 leads', text: 'All changes go through it. Many times a second it tells the others: I’m still here. This is round 1.', on: ['s1', 's2', 's3', 's4', 's5'], wires: ['s1-s2', 's1-s3', 's1-s4', 's1-s5'], tone: 'you', say: [[258, 40, 'round 1', 'you']] },
+    { title: 'Silence', text: 'The cable of server 1 is pulled. The others hear nothing. Each waits for a moment, and each for a different time, chosen by chance.', on: ['s2', 's3', 's4', 's5'], off: ['s1-s2', 's1-s3', 's1-s4', 's1-s5'], tone: 'bad', say: [[180, 128, 'waiting 150 to 300 ms', 'bad']] },
+    { title: 'Server 3 is first', text: 'It starts round 2, votes for itself and asks the others for their vote.', on: ['s3'], wires: ['s3-s2', 's3-s4', 's3-s5'], off: ['s1-s2', 's1-s3', 's1-s4', 's1-s5'], tone: 'dns', say: [[180, 128, 'Vote for me in round 2?', 'dns']] },
+    { title: 'Four of five', text: 'Everyone has one vote in each round, and gives it to the first who asks. Three would have been enough. Server 3 leads.', on: ['s2', 's3', 's4', 's5'], wires: ['s3-s2', 's3-s4', 's3-s5'], off: ['s1-s2', 's1-s3', 's1-s4', 's1-s5'], tone: 'dns', say: [[180, 128, '4 votes', 'dns']] },
+    { title: 'The old one is back', text: 'Server 1 still believes it’s the leader. But its messages say “round 1”, and the others are in round 2. They refuse. It steps down and follows.', on: ['s1', 's3'], wires: ['s1-s3'], tone: 'dns', say: [[266, 40, 'round 1? No, 2', 'bad']] },
+  ]} cap="The round is called a term. It’s the same trick as the fencing token: a number that only goes up, and the older one loses." />
+
+This way of doing it is called **Raft**. An older one is Paxos. You won’t write either yourself, but you use them all the time: **etcd** keeps the whole state of a Kubernetes cluster with Raft, and Kafka’s controllers agree in a similar way.
+
+### How a change becomes safe
+
+<Hops items={[
+  ['The leader writes it down', 'As the next line in its log. It isn’t valid yet.', 'dns'],
+  ['It sends it to the others', 'They write it down too, and say so.', 'dns'],
+  ['More than half have it', 'Now it’s decided. Only now does the caller get “OK”.', 'srv'],
+  ['The leader dies', 'Whoever has older notes than you doesn’t get your vote. So the next leader has every decided line. Nothing is lost.', 'lock'],
+]} />
+
+And in the pulled-out cable’s case? Server 1 can still write things into its own log. But it never reaches more than half, so it never says “OK” to anyone. The smaller side stops. It would rather give no answer than a wrong one. That’s the choice you know from [CAP](/dbms/scaling).
+
+### Why three or five, and never four
+
+| Servers | More than half is | So this many may fail |
+|---|---|---|
+| 1 | 1 | 0 |
+| 2 | 2 | 0 |
+| 3 | 2 | 1 |
+| 4 | 3 | 1 |
+| 5 | 3 | 2 |
+| 7 | 4 | 3 |
+
+A fourth server costs money and doesn’t help. Two are even worse than one, since now both must be alive. More than seven are rarely useful, because each change waits for more of them. For the same reason, don’t spread them over continents without need. Every single write would have to travel.
+
+## Never trust a clock
+
+You’ve seen what happens if someone believes it’s still 30 seconds ago. There’s more:
+
+- **Every machine’s clock is a little off.** They’re corrected over the network now and then, and then they may jump. Even backwards.
+- **Two machines never agree exactly.** So the time on a change doesn’t prove which one came first.
+
+Some databases decide by time all the same: the later change wins. Cassandra works like that. And this is what can happen:
+
+<Term lines={[
+  ['you', 'Server A, clock 2 s fast   phone = 98…  at 12:00:05'],
+  ['dns', 'Server B, 1 s later        phone = 97…  at 12:00:04'],
+  '---',
+  ['bad', '98… wins. The newer number is gone, and nobody sees an error'],
+]} cap="So with such databases, make sure all clocks are kept in line, and don’t change the same thing from two sides." />
+
+Two rules for your own code:
+
+- **To measure how long something takes**, never use the time of day. In Java, take `System.nanoTime()`. It only runs forward. `System.currentTimeMillis()` can jump while you’re measuring.
+- **To know what came first**, use a number from one place: a version, a sequence, a position in the log. Not a time.
+
+Google built a database, Spanner, that really does order things by time. For that it has its own clocks in its data centres, and they always say how wrong they might be.
+
+## What do you take in practice?
+
+Start at the top, and only go down if you have to:
+
+<Hops items={[
+  ['No leader at all', 'If every server can do the job without harm, let them all do it. For example, each takes the next open row that nobody else has locked (FOR UPDATE SKIP LOCKED).', 'srv'],
+  ['The database you have', 'A unique key makes sure that something exists only once. A row such as the one above works as a lock for the nightly job. Then there’s nothing new to run.', 'srv'],
+  ['An advisory lock in PostgreSQL', 'pg_try_advisory_lock(42). It lasts as long as your connection, so it’s free again when your app dies. It doesn’t work through PgBouncer in transaction mode.', 'dns'],
+  ['A lock in Redis', 'Quick and simple. For saving work, not for being right.', 'dns'],
+  ['etcd, ZooKeeper, or a Lease in Kubernetes', 'If you really need a leader all the time. They’ve solved the hard part. The number that you check when writing is still your job.', 'lock'],
+]} />
+
+## See it yourself
+
+Be two servers at once, in two `psql` windows:
+
+```sql
+-- both windows: who gets it?
+SELECT pg_try_advisory_lock(42);
+-- the first: t, the second: f
+
+-- first window: "crash"
+\q
+
+-- second window: try again
+SELECT pg_try_advisory_lock(42);
+-- t
+```
+
+And on [raft.github.io](https://raft.github.io/) five small servers run in your browser. Stop the leader and watch how the next one is chosen. Then stop three of five, and see how nothing moves any more.
+
+## Say it in an interview
+
+<Say>
+“Across machines I can’t tell a slow node from a dead one. That’s why locks have a time limit, and that’s why a lock can be lost without its owner noticing, for example during a long GC pause. If the lock only saves work, Redis with SET NX and a time limit is fine. If correctness depends on it, I need a fencing token: a number that grows with each lock, and the storage refuses anything older than what it has seen.
+
+For choosing a leader, consensus such as Raft needs a majority. Each node votes once per term, so there’s at most one leader per term, and a leader cut off with the minority can’t commit anything. That’s why clusters have three or five members. Four tolerate no more failures than three.
+
+I wouldn’t build that myself. Often a unique constraint, a lease row or an advisory lock in PostgreSQL is enough. And I don’t order events by wall-clock time.”
+</Say>
+
+## Check yourself
+
+<Q q="Why does a lock between machines need a time limit?">If the owner crashes, nobody would ever release it. The price: it can also run out while the owner is still working.</Q>
+<Q q="You check that you still have the lock, and then write. Why isn’t that safe?">You can freeze between the two, for example during garbage collection. When you go on, the lock may belong to someone else, and your write still goes out.</Q>
+<Q q="How does a fencing token prevent that?">Every new owner gets a higher number, and each write carries it. The storage remembers the highest and refuses lower ones. So the late writer is turned away.</Q>
+<Q q="A cluster has five servers, and the network splits it into two and three. What happens?">The three can elect a leader and go on. The two can’t reach a majority, so they don’t confirm any change. There’s never a second leader who can decide something.</Q>
+<Q q="Why not run four instead of three, to be on the safe side?">Four need three votes, so still only one may fail. You pay for another server and get nothing for it.</Q>
+<Q q="Why is currentTimeMillis wrong for measuring how long something took?">It’s the time of day, and that gets corrected. It can jump forwards or backwards in the middle. nanoTime only counts what has passed.</Q>

@@ -2,7 +2,7 @@
 
 December 2026. All 43 lessons were read in full. The reader in mind is a software engineer with a few years of experience who is learning these topics from scratch and wants to really understand them, in more depth than the basics. **Understanding comes first.** A topic matters if it explains how real systems behave or what to do when they don’t. That it also helps in interviews is a bonus, and never the reason to add or keep something.
 
-**What has changed since.** On 24 December 2026, the mistakes in section 5 were corrected and nine of the 14 missing lessons were written: `sql-queries`, `jvm-memory`, `api-design`, `auth`, `resilience`, `caching`, `messaging`, `migrations` and `observability`. That closes the five gaps below, apart from the attacks on web apps. The site now has 52 lessons. Everything else in this document describes it as it was when it was read, with 43.
+**What has changed since.** On 24 December 2026, the mistakes in section 5 were corrected and all 14 missing lessons were written: `sql-queries`, `jvm-memory`, `api-design`, `auth`, `resilience`, `caching`, `messaging`, `migrations` and `observability`, and then `app-and-database`, `thread-pools`, `web-security`, `consensus` and `kubernetes`. That closes the five gaps below. The site now has 57 lessons. Everything else in this document describes it as it was when it was read, with 43.
 
 ## On one screen
 
@@ -126,7 +126,7 @@ The rule used: if it is hard to name the day at work when it matters, it is `boo
 
 ### Whole lessons
 
-**Written on 24 December 2026:** 1 to 7, 10 and 12. **Still open:** 8, 9, 11, 13 and 14.
+**Written on 24 December 2026:** all 14. 1 to 7, 10 and 12 came first, then 8, 9, 11, 13 and 14.
 
 "Flashcards" says whether the companion flashcards already revise the topic. A "yes" there means people revise something they were never taught.
 

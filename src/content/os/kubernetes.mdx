@@ -1,0 +1,217 @@
+---
+n: 13
+title: Kubernetes for the person who writes the app
+short: Probes, rollouts, limits, graceful shutdown
+part: In real life
+minutes: 30
+intro: Kubernetes keeps as many copies of your app running as you asked for. But it only knows what you tell it. When is a copy ready? When is it broken? How much memory does it need? Get these three right, and most of your releases will be boring.
+sources:
+  - ['Kubernetes: deployments', 'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/']
+  - ['Kubernetes: the three probes', 'https://kubernetes.io/docs/concepts/workloads/pods/probes/']
+  - ['Kubernetes: life of a pod', 'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/']
+  - ['Kubernetes: how a pod ends', 'https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/']
+  - ['Kubernetes: memory and CPU', 'https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/']
+  - ['Kubernetes: who has to go first', 'https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/']
+  - ['Kubernetes: machines that don’t answer', 'https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/']
+  - ['Kubernetes: ConfigMaps', 'https://kubernetes.io/docs/concepts/configuration/configmap/']
+  - ['Kubernetes: Secrets', 'https://kubernetes.io/docs/concepts/configuration/secret/']
+  - ['Kubernetes: scaling by itself', 'https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/']
+  - ['Kubernetes: disruptions', 'https://kubernetes.io/docs/concepts/workloads/pods/disruptions/']
+  - ['Spring Boot: probes', 'https://docs.spring.io/spring-boot/reference/actuator/endpoints.html']
+  - ['Spring Boot: Kubernetes', 'https://docs.spring.io/spring-boot/how-to/deployment/cloud.html']
+  - ['Spring Boot: graceful shutdown', 'https://docs.spring.io/spring-boot/reference/web/graceful-shutdown.html']
+---
+import RolloutLab from '../../components/labs/RolloutLab.astro'
+
+<Walk label="You write a wish, and others make it true" h={252}
+  nodes={{ you: [42, 126, 'You', 'laptop', 'you'], api: [150, 126, 'Cluster', 'brain', 'dns'], n1: [300, 42, 'Machine 1', 'server', 'srv'], n2: [300, 126, 'Machine 2', 'server', 'srv'], n3: [300, 210, 'Machine 3', 'server', 'srv'] }}
+  wires={['you-api', 'api-n1', 'api-n2', 'api-n3']}
+  steps={[
+    { title: 'You write a wish', text: 'You don’t say “start this program over there”. You say: “I want three copies of shop 1.8, each with 768 MB of memory.” The cluster writes that down.', on: ['you', 'api'], wires: ['you-api'], tone: 'you', say: [[96, 74, '3 × shop 1.8', 'you']] },
+    { title: 'It looks for room', text: 'For each copy it looks for a machine that still has enough free memory and CPU, going by the numbers you gave. A copy is called a pod.', on: ['api', 'n1', 'n2', 'n3'], wires: ['api-n1', 'api-n2', 'api-n3'], tone: 'dns', say: [[206, 74, 'who has room?', 'dns']] },
+    { title: 'It asks: are you ready?', text: 'A helper on each machine starts the container and knocks on its door every few seconds. Only when it answers do customers get sent there.', on: ['n1', 'n2', 'n3'], tone: 'srv', say: [[206, 126, '/readiness: yes', 'srv']] },
+    { title: 'A machine fails', text: 'Machine 2 is gone, and one copy with it. The wish says three, but there are only two.', on: ['api', 'n1', 'n3'], wires: ['api-n1', 'api-n3'], off: ['api-n2'], tone: 'bad', say: [[206, 74, '2 of 3', 'bad']] },
+    { title: 'And it’s repaired', text: 'The cluster compares the wish with what’s there, all the time. After five minutes without a sign of life, it gives up on machine 2 and starts a copy elsewhere. Nobody had to get up at night.', on: ['api', 'n1', 'n3'], wires: ['api-n1', 'api-n3'], off: ['api-n2'], tone: 'srv', say: [[206, 74, '3 of 3 again', 'srv']] },
+  ]} />
+
+<RolloutLab />
+
+## What you really write
+
+The wish is a file. You keep it next to your code:
+
+```yaml
+kind: Deployment
+spec:
+  # so many copies
+  replicas: 4
+  # and this is what each one looks like
+  template:
+    spec:
+      containers:
+        - name: shop
+          image: registry.example.com/shop:1.8.2
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits:   { memory: 768Mi }
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+```
+
+<Layers items={[
+  ['Deployment', 'What you want, and how a release goes', 'you'],
+  ['ReplicaSet', 'Keeps the right number of copies of one version', 'dns'],
+  ['Pod', 'One copy. It has its own address, and is replaced, never repaired', 'srv'],
+  ['Container', 'Your program', 'srv'],
+]} cap="You only write the outermost one. The rest comes from it." />
+
+How the copies find each other, and how traffic gets in, is part of [networks in the cloud](/networks/cloud). What a container really is, you’ve seen in [an earlier lesson](/os/ipc-and-containers).
+
+## Three questions, three probes
+
+A **probe** is a question that Kubernetes asks your app again and again. There are three, and they’re often mixed up:
+
+<Grid items={[
+  ['Startup', 'you', ['“Have you finished starting?”', 'Until yes, the other two aren’t asked', 'Never yes: the container is restarted', 'For apps that start slowly']],
+  ['Readiness', 'srv', ['“Can you take customers right now?”', 'If no: it gets no traffic, but keeps running', 'Asked all its life']],
+  ['Liveness', 'bad', ['“Are you beyond help?”', 'If no answer: the container is killed and started again', 'For deadlocks, and only for those']],
+]} />
+
+If you say nothing else, it asks every 10 seconds, waits one second for the answer, and believes a “no” after the third time.
+
+**Without a readiness probe, a pod counts as ready as soon as its container runs.** A Spring Boot app may still need 20 seconds then. So for 20 seconds, customers get errors, with every single release.
+
+**The liveness probe can do more harm than good.** It must never ask the database. If the database is slow, all pods fail the test and are restarted together, and [a small problem becomes a big one](/networks/resilience). Spring Boot gets this right by itself: `/actuator/health/liveness` looks only at the app.
+
+May readiness ask the database? That’s your decision. If all pods use the same database and it fails, all of them become “not ready” at once. Then customers don’t even see your nice error page. That’s why Spring Boot leaves it out, unless you add it.
+
+## A release, copy by copy
+
+You change the version in the file. Kubernetes now replaces the pods little by little. Two numbers steer it, both 25% by default:
+
+| With 4 copies | Means | At any moment |
+|---|---|---|
+| `maxSurge: 25%` | One more than you want | At most 5 |
+| `maxUnavailable: 25%` | One fewer that’s ready | At least 3 ready |
+
+So a new pod starts, an old one goes, and it only goes on **when a new one is ready**. That’s the point where the readiness probe pays off. If the new version never gets ready, the release simply stops. Three old copies go on serving, and hardly anyone notices.
+
+Two things people expect, and that don’t happen:
+
+- **It doesn’t go back by itself.** After 10 minutes without progress, the release is marked as failed. That’s all. You, or the tool that deploys, have to run `kubectl rollout undo`.
+- **It doesn’t know whether the new version is good.** “Ready” only means that it answers. If it calculates wrong prices, it’s rolled out everywhere. For that you need [numbers to watch](/networks/observability), and a release in small steps.
+
+And for a while, old and new run **side by side**. Both use the same database, so [every change to a table has to fit both](/dbms/migrations).
+
+## Saying goodbye
+
+Pods end all the time: with each release, when a machine is serviced, when there are too many. What happens then surprises many people. Two things start **at the same time**:
+
+<Seq actors={[['Balancer', 'dns'], ['Cluster', 'mid'], ['Your pod', 'srv']]} msgs={[
+  [1, 2, 'SIGTERM: please stop', '', 'dns'],
+  [1, 0, 'Take it off the list', 'This takes a moment to spread', 'dns'],
+  [0, 2, 'One more order', 'The list was still the old one', 'you'],
+  [2, 0, 'Connection refused', 'Your app has already stopped listening', 'bad'],
+]} cap="A few requests fail in this gap, with every release. In the logs it looks like chance." />
+
+The cure sounds silly, and it’s what the documentation of Spring Boot recommends too: **wait for a moment before you stop.**
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 45
+  containers:
+    - name: shop
+      lifecycle:
+        preStop:
+          # wait for the new list
+          sleep: { seconds: 10 }
+```
+
+Now add it up. First 10 seconds of waiting. Then your app gets SIGTERM and finishes what it’s working on. In Spring Boot that’s on by default and may take up to 30 seconds. Together that’s 40. But Kubernetes kills the pod after **30 seconds in all**, if you don’t say otherwise. Hence the 45.
+
+## Memory and CPU
+
+For both, there are two numbers, and they do different things:
+
+<Hops items={[
+  ['Request: what you need', 'It’s reserved for you. The cluster uses it to look for a machine with room. It doesn’t look at what you really use.', 'srv'],
+  ['Limit: what you may never exceed', 'With CPU, you’re slowed down. With memory, you’re killed. The exit code is then 137.', 'bad'],
+]} />
+
+- **Memory: set both to the same number.** Then nobody promises more than there is. Remember that Java needs memory beside its heap. How to split it is in [the lesson on Java’s memory](/os/jvm-memory).
+- **CPU: always set a request.** `250m` is a quarter of a core. If you leave out the limit, your pod may use what happens to be idle. With a tight limit, it’s [held back](/os/scheduling) although the machine has time, and your slowest requests get slower.
+- **No numbers at all** means: put me anywhere. If a machine runs out of memory, such pods are the first that have to go.
+
+## If a pod won’t run
+
+`kubectl get pods` tells you nearly everything, once you can read it:
+
+| You see | What it means, and where to look |
+|---|---|
+| `Pending` | No machine has room for what you requested. See the events at the end of `kubectl describe pod` |
+| `ImagePullBackOff` | The image can’t be loaded. Look at its name for a typo, and check who may load it |
+| `CrashLoopBackOff` | It starts, crashes, and starts again. The pauses grow: 10, 20, 40 seconds, up to 5 minutes. See `kubectl logs --previous` |
+| `OOMKilled` | It used more memory than the limit. Compare the limit with the heap |
+| `Running`, but `0/1` | It runs, but isn’t ready. Look at the readiness probe, and the log |
+
+`--previous` is the word to remember. The log of the new container is empty. The reason is in the log of the one that died.
+
+## Settings and secrets
+
+Settings that differ between test and production don’t belong in the image. They go into a **ConfigMap**, passwords into a **Secret**, and both reach your app as variables or files.
+
+- A Secret is **not encrypted** by default. It’s only written in another alphabet (base64). Whoever may read it, has it. So limit who may, or let [a secret manager](/networks/web-security) bring it in.
+- Change a ConfigMap, and running pods **don’t notice**, if they get it as variables. They need a restart: `kubectl rollout restart deployment/shop`.
+
+## As many as you need
+
+The **HorizontalPodAutoscaler** changes the number of copies by itself. The sum behind it is simple: copies now × load now ÷ load you want. Four copies at 90% of their CPU request, and you want 60%: 4 × 90 ÷ 60 = 6.
+
+It only works if you’ve set a request, since the percentage refers to it. And it needs a minute or two, plus the time your app takes to start. It’s made for a busy evening, not for a crowd that arrives all at once.
+
+A **PodDisruptionBudget** protects you when machines are serviced: “at least 3 of these must always be there”. It doesn’t help against crashes, only against things done on purpose.
+
+<Note>
+**Do you need Kubernetes at all?** For one app and a database, probably not. A platform that runs a container for you asks for much less. It’s worth it when you have many services and people who look after the cluster. Nearly everything here exists elsewhere too: health checks, a gentle shutdown, a memory limit.
+</Note>
+
+## See it yourself
+
+With [kind](https://kind.sigs.k8s.io/) you get a small cluster inside Docker on your own machine:
+
+```bash
+kind create cluster
+kubectl create deployment web --image=nginx:1.29 --replicas=4
+kubectl rollout status deployment/web
+
+# a release that can't work: this version doesn't exist
+kubectl set image deployment/web nginx=nginx:does-not-exist
+# 3 old ones run, 2 new ones are stuck
+kubectl get pods
+
+kubectl rollout undo deployment/web
+kind delete cluster
+```
+
+## Say it in an interview
+
+<Say>
+“A Deployment describes the state I want, and Kubernetes keeps comparing it with reality. For a safe release I need a readiness probe. Without one, a pod counts as ready as soon as the container runs, and a broken version replaces the good one. With it, the rollout stops when new pods don’t get ready. It doesn’t roll back on its own, though.
+
+Liveness restarts a container, so it should only detect things a restart can fix. It must not depend on the database. Otherwise one slow database restarts everything.
+
+When a pod ends, removing it from the balancer and SIGTERM happen at the same time. So I add a short preStop sleep, let the app finish its requests, and make the grace period longer than both together.
+
+Requests are for finding a place, limits are enforced: over the CPU limit you’re throttled, over the memory limit you’re killed, with exit code 137.”
+</Say>
+
+## Check yourself
+
+<Q q="Readiness fails, or liveness fails. What’s the difference?">If readiness fails, the pod gets no more traffic but keeps running. If liveness fails, its container is killed and started again.</Q>
+<Q q="A release hangs: 3 old pods run, 2 new ones aren’t ready. Is that an outage?">No. That’s the protection at work. Customers are still served by the old ones. Look at the log of a new pod, and run kubectl rollout undo.</Q>
+<Q q="With every release, a few requests fail with “connection refused”. Why?">The pod stops while the balancer still sends it traffic, since both happen at the same time. A preStop sleep of some seconds closes the gap.</Q>
+<Q q="Your app needs 25 seconds to finish its last requests, and preStop sleeps for 10. What has to change?">The grace period. Together it’s 35 seconds, and by default Kubernetes kills the pod after 30.</Q>
+<Q q="A pod is Pending, although the machines are nearly idle. How can that be?">The cluster counts what pods have requested, not what they use. If the requests add up to the whole machine, there’s no room. Lower the ones that are far too high.</Q>
+<Q q="A pod restarts again and again, and its log is empty. Where do you look?">kubectl logs --previous shows the log of the container that crashed. And kubectl describe pod shows the exit code. 137 often means: too much memory.</Q>

@@ -1,0 +1,12 @@
+---
+/** Lab for os/kubernetes. Rules in src/labs/rollout.ts, picture in src/labs/rollout.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/rollout.ui'
+---
+<Play name="rollout" lesson="os/kubernetes" ui={ui}
+  how="A release replaces the pods step by step: never more than five, and never fewer than three that are ready."
+  cap="The default rules of Kubernetes for four copies. The seconds are shortened. In a real cluster, the breaks between restarts also get longer and longer." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('rollout', () => import('../../labs/rollout.ui'))
+</script>

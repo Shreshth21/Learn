@@ -2,7 +2,7 @@
 
 A lab is a small working model near the top of a lesson. It has one challenge. You play, the model reacts, and when you succeed one sentence says what you just proved.
 
-There are 47. 46 of the 52 lessons have one, and `races-and-locks` has two. The other six are better off with a picture, and the tables below say why.
+There are 52. 51 of the 57 lessons have one, and `races-and-locks` has two. The other six are better off with a picture, and the tables below say why.
 
 ## Rules
 
@@ -46,6 +46,7 @@ A state has `say`, the line under the picture. Set `won` when the challenge is m
 | https-tls | `spy` | Sit between the two sides | Listening isn't enough. You need to pose as the server, and a client that doesn't check |
 | api-design | `paging` | Turn pages while the list changes | An offset repeats and skips rows. A cursor does neither |
 | auth | `logout` | Use a copied login after the owner has logged out | A session can be ended. A token has to run out |
+| web-security | `inject` | Put a text together that ends the query early | Glued text can become a command. A value that's sent separately can't. The rules were compared with SQLite for all 1,365 texts |
 | http-versions | `lanes` | Lose one of 18 packets | HTTP/2 shares one TCP stream, so one early loss stops everyone. HTTP/3 stops one file |
 | resilience | `storm` | Let three layers retry | Retries multiply: 4 × 4 × 4 = 64 |
 | realtime-grpc | `news` | Set how the browser hears about news | Asking can't be both quick and cheap. The server has to be able to speak first |
@@ -61,6 +62,7 @@ A state has `say`, the line under the picture. Set `won` when the challenge is m
 | what-an-os-does | No lab | | One border with one door is a picture, and the lesson has it |
 | processes | `zombie` | Choose who runs next, parent or child | The kernel keeps a finished child until its parent asks how it went |
 | threads | `pool` | Set the size of a thread pool | The share of waiting decides the size, so 90% waiting needs ten times the threads |
+| thread-pools | `grow` | Hand tasks to a pool with a queue | Extra threads only start when the queue is full, so without a limit they never do. Compared with Java's own pool |
 | memory | `frames` | Change the number of frames and the method | FIFO can get worse with more memory: 9 faults with three frames and 10 with four. LRU can't |
 | jvm-memory | `heap` | Send requests, with and without a leak | Garbage alone never fills the heap. What rises after each clean-up is the leak |
 | files-and-io | `plug` | Pull the plug at any step | `write()` stops in the page cache. Only `fsync` waits for the disk |
@@ -68,6 +70,7 @@ A state has `say`, the line under the picture. Set `won` when the challenge is m
 | races-and-locks, second lab | `permits` | Let threads in and out past a semaphore, and crash one | A semaphore counts permits, not rooms. A permit that isn't given back is gone for good |
 | deadlocks | `stuck` | Schedule two threads with two locks | It takes a circle. With one fixed order of locks you can't make one |
 | ipc-and-containers | `limit` | Take memory inside a limit | The limit belongs to the container and the kernel enforces it. 137 is 128 + 9 |
+| kubernetes | `rollout` | Ship a version that starts but never answers | Only a readiness probe stops it. Without one, the broken version replaces every pod |
 | scheduling | `turns` | Put three jobs in order, or let them take turns | One long job in front makes everyone wait |
 | debugging | `case` | Name the full resource with two commands, three times in a row | Check each resource for use and waiting. Sometimes the answer is “none of them” |
 
@@ -81,6 +84,7 @@ A state has `say`, the line under the picture. Set `won` when the challenge is m
 | storage | No lab | | A good drawing of a page says it. The indexes lab already counts pages |
 | indexes | `btree` | Add numbers until the root splits | A B+ tree only gets taller at the root, so all leaves stay equally far away |
 | query-plans | `planner` | Change how many rows match | Many scattered reads cost more than one long read |
+| app-and-database | `hold` | Change the pool, and what happens while a connection is out | Requests a second times seconds held is the number you need. A bigger pool doesn't make up for waiting |
 | normalization | `twice` | Change one city | A fact stored once can't have two values |
 | transactions | `vanish` | Move 500 rupees and cut the power | Two updates can be torn apart. A transaction can't |
 | isolation | `seat` | Let two people buy one seat | The default level allows it. A higher level or a lock stops one of them |
@@ -88,6 +92,7 @@ A state has `say`, the line under the picture. Set `won` when the challenge is m
 | caching | `stale` | Order the steps of a reader and a writer | One order in ten leaves the old value in the cache |
 | recovery | `wal` | Follow a payment to the disk, then cut the power | Nothing is lost if the log goes first. Easy to lose if it doesn't |
 | scaling | `lag` | Write to one server, read from another | Copies are late. Your own reads need the main server |
+| consensus | `fence` | Freeze a server that has a lock | A lock with a time limit can't stop a late write. A number that only goes up can |
 | messaging | `again` | Crash a worker between two steps | The work can happen twice, or not at all. So make the second time harmless |
 | migrations | `rename` | Rename a column while the site is running | Add, move, and only then take away |
 | choosing-a-database | No lab | | It's a judgement. A table of trade-offs is more honest than a game with one right answer |

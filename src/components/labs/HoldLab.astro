@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/app-and-database. Rules in src/labs/hold.ts, picture in src/labs/hold.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/hold.ui'
+---
+<Play name="hold" lesson="dbms/app-and-database" ui={ui}
+  how="A page to pay for an order. It asks the database for 30 rows, and calls a payment service."
+  cap="Simple sums: requests a second times the seconds each one keeps its connection. A trip to the database takes 2 ms and the payment 300 ms, both made up. Real requests come in bursts, so leave some room." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('hold', () => import('../../labs/hold.ui'))
+</script>

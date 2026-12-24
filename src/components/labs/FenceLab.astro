@@ -1,0 +1,12 @@
+---
+/** Lab for dbms/consensus. Rules in src/labs/fence.ts, picture in src/labs/fence.ui.ts. */
+import Play from '../Play.astro'
+import { ui } from '../../labs/fence.ui'
+---
+<Play name="fence" lesson="dbms/consensus" ui={ui}
+  how="Two servers, one lock that runs out after 30 seconds, and one price list. You decide who moves, and when time passes."
+  cap="A server that’s frozen can’t notice that time has passed. In real life that’s a long clean-up of memory, or a message that got stuck on the way." />
+<script>
+  import { whenNear } from '../../labs/kit'
+  whenNear('fence', () => import('../../labs/fence.ui'))
+</script>
