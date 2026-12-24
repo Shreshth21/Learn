@@ -306,6 +306,23 @@ const reach = (from, moves) => {
   assert.deepEqual(release('ready', '2.0').w.pods.map((p) => p.version).sort(), ['1.8', '1.8', '1.8', '2.0', '2.0'])
 }
 
+{ // Progress: one lesson can be taken back, and a reset clears what you've done but no settings.
+  const kept = new Map(), box = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: new Proxy(box, { ownKeys: () => [...kept.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }) })
+  const p = await import('../src/progress.ts')
+  p.setDone('os', 'threads', true); p.setDone('os', 'memory', true); p.setDone('os', 'threads', false); p.setDone('dbms', 'indexes', true)
+  assert.deepEqual([[...p.readDone('os')], [...p.readDone('dbms')]], [['memory'], ['indexes']], 'progress: only that lesson is taken back')
+  kept.set(p.LABS_KEY, '["race","tcp","race2"]'); kept.set(p.CHECKS_KEY, '{"a":1,"b":0}'); kept.set('learn:route', 'short'); kept.set('undefined:done', '[null]')
+  assert.deepEqual(p.progress(), { lessons: 2, labs: 3, answers: 2 }); p.reset()
+  assert.deepEqual([...kept.keys()], ['learn:route'], 'progress: a reset keeps the route'); assert.deepEqual(p.progress(), { lessons: 0, labs: 0, answers: 0 })
+  if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage
+  // The script of a lesson looks for this one box. Nine lessons were never saved, because it found something in the lab instead.
+  assert(readFileSync('src/scripts/lesson.ts', 'utf8').includes("'.next[data-course]'"))
+  for (const c of Object.keys(count)) for (const f of readdirSync(`dist/${c}`).filter((x) => x.endsWith('.html'))) assert.equal([...readFileSync(`dist/${c}/${f}`, 'utf8').matchAll(new RegExp(`class="next" data-id="${f.replace('.html', '')}" data-course="${c}"`, 'g'))].length, 1, `${c}/${f}: one box that marks it as done`)
+  const home = readFileSync('dist/index.html', 'utf8'); assert.equal([...home.matchAll(/data-tick="/g)].length, Object.values(count).reduce((a, b) => a + b), 'every lesson on the path has a square')
+}
+
 { // AI
   const { guess, arrows, chunks, chain, leak, look, bill } = await words('guess', 'arrows', 'chunks', 'chain', 'leak', 'look', 'bill')
   const say = (back, text = guess.START) => { const n = guess.next(text, back); return n.length ? n.flatMap((x) => say(back, [...text, x.word])) : [text] }

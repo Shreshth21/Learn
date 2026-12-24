@@ -1,6 +1,6 @@
 /** What every lab needs: load when near, say something, mark as solved. */
 export interface Lab { root: HTMLElement; $: <T extends Element = HTMLElement>(q: string) => T; all: <T extends Element = HTMLElement>(q: string) => T[]; say: (text: string) => void; /** Show what was proved. Buttons go underneath. */ win: (proof: string, ...after: HTMLElement[]) => void; clear: () => void; calm: boolean }
-const KEY = 'learn:labs'
+import { LABS_KEY as KEY } from '../progress'
 const solved = (): string[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') } catch { return [] } }
 
 export function whenNear(name: string, load: () => Promise<{ mount: (lab: Lab) => void }>) {

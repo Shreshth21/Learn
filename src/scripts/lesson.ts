@@ -1,13 +1,23 @@
-import { readDone, saveDone } from '../progress'
+import { readDone, setDone } from '../progress'
 import { onShort } from './route'
 const all = <T extends Element = HTMLElement>(q: string, root: ParentNode = document) => [...root.querySelectorAll<T>(q)]
-const main = document.querySelector<HTMLElement>('main')!, box = document.querySelector<HTMLElement>('.next')!, course = box.dataset.course!
+// Not just `.next`: in some labs, the step that comes next has that class too.
+const main = document.querySelector<HTMLElement>('main')!, box = document.querySelector<HTMLElement>('.next[data-course]')!, course = box.dataset.course!
 
 // Progress
-const done = readDone(course)
-all('[data-finish]').forEach((a) => a.addEventListener('click', () => { const d = readDone(course); d.add(box.dataset.id!); saveDone(course, d) }))
-all('.rail [data-lesson]').forEach((a) => a.classList.toggle('done', done.has(a.dataset.lesson!)))
-all('[data-stud]').forEach((s) => s.classList.toggle('done', done.has(s.dataset.stud!.split('/')[1]!)))
+const id = box.dataset.id!, undo = box.querySelector<HTMLElement>('[data-undo]')!, flip = undo.querySelector('button')!
+function paint() {
+  const done = readDone(course), on = done.has(id)
+  all('.rail [data-lesson]').forEach((a) => a.classList.toggle('done', done.has(a.dataset.lesson!)))
+  all('[data-stud]').forEach((s) => s.classList.toggle('done', done.has(s.dataset.stud!.split('/')[1]!)))
+  // Only for a lesson that's finished, or was until a moment ago.
+  if (on) undo.hidden = false
+  undo.querySelector('[data-undo-text]')!.textContent = on ? 'You’ve finished this lesson.' : 'It no longer counts as done.'; flip.textContent = on ? 'Mark as not done' : 'Mark as done'
+}
+paint()
+all('[data-finish]').forEach((a) => a.addEventListener('click', () => setDone(course, id, true)))
+flip.addEventListener('click', () => { setDone(course, id, !readDone(course).has(id)); paint() })
+addEventListener('pageshow', (e) => { if (e.persisted) paint() })
 // On the interview route, the next lesson is the next one on that.
 if (onShort()) {
   const s = box.dataset.short ? JSON.parse(box.dataset.short) as { href: string; title: string; note: string } : null, go = box.querySelector<HTMLAnchorElement>('[data-onward]')

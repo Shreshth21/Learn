@@ -149,6 +149,7 @@ The unit is the isometric block. It is the logo, the stud, the step, the list ma
 
 ## Components
 
+- **Squares** (`[data-tick]`, `src/scripts/ticks.ts`): the square in front of a lesson is a button. A tick means done, and a second press takes it back. The next lesson has a blue outline, never a filled square, because that would look finished. The link beside it covers the rest of the row.
 - **Keys** (`.btn`, `.btn.quiet`): 46px high with a 4px side, and they move down when pressed. One blue key per view, naming what it does.
 - **Pair** (`.pair`): a choice between two, sunk into a pit.
 - **Walk**: one picture that changes from step to step. The current step's parts light up. Steps can be tapped, swiped or moved with the arrow keys.
